@@ -10,6 +10,7 @@ namespace Fenda
     /// </summary>
     public static class Piloto
     {
+        public static bool NaoAjuda;
         public static readonly bool On = Config.Flag("-piloto");
         static readonly int Path = int.TryParse(Config.Argument("-caminho"), out int p) ? p : -1;
         static NavMeshPath s_path;
@@ -39,6 +40,7 @@ namespace Fenda
             }
             if (phase == Fase.Votacao && match.MeuVoto < 0) { match.MeuVoto = Random.Range(0, 3); me.VotarRpc(match.MeuVoto); return cmd; }
             if (me.EstadoNet.Value == Estado.Caido) { cmd.Use = true; return cmd; }
+            if (NaoAjuda && phase == Fase.Luta) return cmd; // teste: fica olhando o amigo no chão
             if (!me.Vivo) return cmd;
 
             Jogador fallen = Jogador.Todos.Find(f => f != me && f.EstadoNet.Value == Estado.Caido);

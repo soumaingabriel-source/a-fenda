@@ -17,6 +17,9 @@ namespace Fenda
         static int s_errors, s_ended, s_frames, s_tries, s_photo;
         static float s_endAt = -1f, s_joinAt = -1f, s_log, s_time, s_worst, s_nextPhoto, s_quitAt = -1f;
         static string s_state = "";
+        static readonly System.Collections.Generic.Dictionary<ulong, Estado> s_states = new System.Collections.Generic.Dictionary<ulong, Estado>();
+        static int s_players;
+        static readonly float Each = float.TryParse(Config.Argument("-cada"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float e) ? e : 6f;
         public static bool SemTela { get; private set; }
 
         public static void Comecar(Menu menu)
@@ -36,6 +39,33 @@ namespace Fenda
             else if (Config.Argument("-entrar") != null && s_tries++ < 12) s_joinAt = Time.unscaledTime + 1f;
         }
 
+        static int s_step;
+        static float s_stepAt, s_hp;
+
+        /// <summary>
+        /// Roteiro -queda. Em dupla: o amigo cai e é levantado; cai de novo, ninguém ajuda, morre e volta na sala seguinte com metade da vida.
+        /// Sozinho: cai e se levanta pela única chance; cai de novo e a run acaba.
+        /// </summary>
+        static void Queda(Partida m, Jogador me)
+        {
+            bool solo = Jogador.Todos.Count == 1;
+            Jogador who = solo ? me : Jogador.Todos.Find(p => p != me);
+            if (who == null) return;
+            if (!solo) me.Imortal = true;
+            bool Wait(float seconds) { if (Time.time < s_stepAt + seconds) return false; return true; }
+            bool Down() { who.ServerHit(9999f, who.transform.position - who.Frente * 3f, null, true); return !who.Vivo; }
+            void Next(string text) { s_step++; s_stepAt = Time.time; Debug.Log("[QUEDA] " + text); }
+            switch (s_step)
+            {
+                case 0: if (m.Fase.Value == Fase.Luta) Next("começou"); break;
+                case 1: if (Wait(2f) && Down()) Next($"derrubado: {who.EstadoNet.Value}"); break;
+                case 2: if (who.Vivo) Next($"LEVANTOU com {who.Hp.Value:0} de {who.Ficha.MaxHp:0}, chances {who.Chances.Value}"); else if (Wait(20f)) Next("FALHOU: ninguém levantou"); break;
+                case 3: if (m.Fase.Value == Fase.Luta && m.Sala.Value >= 1 && Wait(4f) && Down()) { Piloto.NaoAjuda = true; Next($"derrubado de novo: {who.EstadoNet.Value}"); } break;
+                case 4: if (solo ? m.Fase.Value == Fase.Fim : who.EstadoNet.Value == Estado.Morto) { Next(solo ? "RUN ACABOU, como devia" : $"MORREU depois de {Time.time - s_stepAt:0} s"); Piloto.NaoAjuda = false; } else if (Wait(45f)) Next("FALHOU: não morreu"); break;
+                case 5: if (!solo && who.Vivo) { Piloto.NaoAjuda = false; Next($"VOLTOU com {who.Hp.Value:0} de {who.Ficha.MaxHp:0} na sala {m.Sala.Value + 1}"); } break;
+            }
+        }
+
         public static void Tick()
         {
             if (!s_on) return;
@@ -53,8 +83,15 @@ namespace Fenda
             {
                 s_state = state;
                 Debug.Log($"[TESTE] {Time.unscaledTime:0} s  {state}  vida {me.Hp.Value:0}/{me.Ficha.MaxHp:0} {me.EstadoNet.Value}  {me.Classe} caminho {me.Ficha.Path} nível {me.Ficha.Level}  erros {s_errors}");
-                if (m.Fase.Value is Fase.Roleta or Fase.Luta or Fase.Recompensa or Fase.Votacao or Fase.Fim) s_nextPhoto = Time.unscaledTime + (m.Fase.Value == Fase.Luta ? 3.5f : 1.2f);
+                if (m.Fase.Value is Fase.Roleta or Fase.Luta or Fase.Recompensa or Fase.Votacao or Fase.Fim) s_nextPhoto = Time.unscaledTime + (m.Fase.Value == Fase.Luta ? Mathf.Min(3.5f, Each) : 1.2f);
             }
+            foreach (Jogador p in Jogador.Todos)
+            {
+                if (s_states.TryGetValue(p.OwnerClientId, out Estado was) && was == p.EstadoNet.Value) continue;
+                if (s_states.ContainsKey(p.OwnerClientId)) Debug.Log($"[VEJO] {(p == me ? "eu" : "amigo")} ({p.Classe}): {was} → {p.EstadoNet.Value}, vida {p.Hp.Value:0}, {state}");
+                s_states[p.OwnerClientId] = p.EstadoNet.Value;
+            }
+            if (s_players != Jogador.Todos.Count) { Debug.Log($"[VEJO] {Jogador.Todos.Count} jogador(es), {state}"); s_players = Jogador.Todos.Count; }
             if (s_time > 10f)
             {
                 Debug.Log($"[FPS] média {s_frames / s_time:0}, pior quadro {s_worst * 1000f:0} ms, inimigos {Inimigo.Todos.Count}, {state}");
@@ -62,15 +99,16 @@ namespace Fenda
             }
             if (Photos != null && s_nextPhoto > 0f && Time.unscaledTime > s_nextPhoto)
             {
-                s_nextPhoto = m.Fase.Value == Fase.Luta ? Time.unscaledTime + 6f : -1f;
+                s_nextPhoto = m.Fase.Value == Fase.Luta ? Time.unscaledTime + Each : -1f;
                 Directory.CreateDirectory(Photos);
                 ScreenCapture.CaptureScreenshot(Path.Combine(Photos, $"{s_photo++:00}_m{Mundo.Qual}_s{m.Sala.Value + 1}_{m.Fase.Value}.png"));
             }
+            if (m.IsServer && Config.Flag("-queda")) Queda(m, me);
             if (m.IsServer)
             {
                 if (Config.Flag("-imortal")) foreach (Jogador p in Jogador.Todos) p.Imortal = true;
                 if (Go != null && !s_gone && m.Fase.Value == Fase.Conversa) { s_gone = true; m.DebugIr(Go[0] - '0', Go[1] - '0'); }
-                if (Give > 0 && !s_given && m.Fase.Value >= Fase.Conversa)
+                if (Give > 0 && !s_given && m.Fase.Value == Fase.Conversa)
                 {
                     s_given = true;
                     int path = int.TryParse(Config.Argument("-caminho"), out int c) ? c : 0;
@@ -83,14 +121,14 @@ namespace Fenda
             {
                 s_endAt = Time.unscaledTime + 3f;
                 s_ended++;
-                s_given = false;
+                s_given = s_gone = false;
                 string who = "";
                 foreach (Jogador p in Jogador.Todos) who += $" | {p.Classe} caminho {p.Ficha.Path} nível {p.Ficha.Level}, {p.Abates.Value} abates, {p.DanoTotal.Value:0} de dano";
                 Debug.Log($"[TESTE] RUN {s_ended} {(m.Vitoria.Value ? "VITÓRIA" : "DERROTA")} em {m.Tempo.Value:0} s, erros {s_errors}{who}");
                 return;
             }
-            s_endAt = -1f;
-            if (s_ended >= Mathf.Max(1, Runs)) { s_quitAt = Time.unscaledTime + (m.IsServer ? 1.5f : 0f); s_endAt = float.MaxValue; Debug.Log($"[TESTE] ACABOU com {s_errors} erros"); }
+            s_endAt = float.MaxValue;
+            if (s_ended >= Mathf.Max(1, Runs)) { s_quitAt = Time.unscaledTime + (m.IsServer ? 1.5f : 0f); Debug.Log($"[TESTE] ACABOU com {s_errors} erros"); }
             else if (m.IsServer) m.ServerNovaRun();
         }
     }

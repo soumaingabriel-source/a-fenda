@@ -134,6 +134,7 @@ namespace Fenda
             s_bloom = profile.Add<Bloom>();
             s_bloom.intensity.Override(0.75f);
             s_bloom.threshold.Override(1.05f);
+            s_bloom.clamp.Override(10f); // um ponto muito claro não pode cegar a tela toda
             s_vignette = profile.Add<Vignette>();
             s_vignette.intensity.Override(0.2f);
             var tone = profile.Add<Tonemapping>();

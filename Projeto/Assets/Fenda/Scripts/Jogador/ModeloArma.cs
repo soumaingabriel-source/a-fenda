@@ -44,7 +44,7 @@ namespace Fenda
         void Light(Transform at, Color color, float power, float range)
         {
             if (!_fp) return;
-            var light = Kit.Group(at, "Luz").gameObject.AddComponent<Light>();
+            var light = Kit.Group(at, "Luz", new Vector3(0f, 0.2f, 0.1f)).gameObject.AddComponent<Light>();
             light.color = color; light.intensity = power; light.range = range; light.shadows = LightShadows.None;
             Lights.Add(light);
         }
@@ -274,7 +274,7 @@ namespace Fenda
             StringUp = Kit.Box(Left, Vector3.zero, new Vector3(0.006f, 0.006f, 1f), cord);
             StringDown = Kit.Box(Left, Vector3.zero, new Vector3(0.006f, 0.006f, 1f), cord);
             Arrow = Kit.Group(Left, "Flecha");
-            FlechaVisual(Arrow, _path, _level);
+            FlechaVisual(Arrow, _path, _level, !_fp);
             HandPull = Kit.Group(Left, "MaoDireita");
             Arm(HandPull, Vector3.zero, new Vector3(0.3f, -0.22f, -0.42f));
             Arm(Left, new Vector3(0f, 0f, -0.02f), new Vector3(-0.2f, -0.28f, -0.45f));
@@ -282,7 +282,7 @@ namespace Fenda
         }
 
         /// <summary>Flecha com a ponta em +Z e a rabeira na origem.</summary>
-        public static void FlechaVisual(Transform root, int path, int level)
+        public static void FlechaVisual(Transform root, int path, int level, bool flying = true)
         {
             int giant = path == 2 ? level : 0;
             Color tip = path == 1 ? Fx.Venom : path == 0 ? new Color(1f, 0.4f, 0.75f) : new Color(0.95f, 0.9f, 0.8f);
@@ -293,7 +293,8 @@ namespace Fenda
                 Material leaf = Mats.Flat(new Color(0.25f, 0.62f, 0.2f)), bark = Mats.Var("castelo_madeira", new Color(0.7f, 0.48f, 0.3f), 1f);
                 Kit.Tube(root, Vector3.forward * 0.55f, 0.06f, 1.3f, bark, new Vector3(90f, 0f, 0f), 0.75f, 9);
                 Kit.Tube(root, Vector3.forward * 1.3f, 0.055f, 0.3f, point, new Vector3(90f, 0f, 0f), 0.02f, 6);
-                for (int i = 0; i < 5; i++) Kit.Ball(root, new Vector3(Mathf.Sin(i * 2.4f) * 0.1f, Mathf.Cos(i * 2.4f) * 0.1f, 0.02f + i * 0.07f), 0.24f - i * 0.025f, leaf);
+                // No arco ela vai podada para não tapar a mira; a copa abre no voo.
+                for (int i = 0; i < 5; i++) Kit.Ball(root, new Vector3(Mathf.Sin(i * 2.4f), Mathf.Cos(i * 2.4f), 0f) * (flying ? 0.1f : 0.05f) + Vector3.forward * (flying ? 0.02f + i * 0.07f : 0.6f + i * 0.09f), flying ? 0.24f - i * 0.025f : 0.07f, leaf);
                 return;
             }
             float fat = 1f + giant * 0.9f, len = 0.72f + giant * 0.14f;

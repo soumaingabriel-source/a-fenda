@@ -257,18 +257,18 @@ namespace Fenda
             string key = $"an{inner:0.00}";
             if (Meshes.TryGetValue(key, out Mesh found) && found != null) return found;
             const int sides = 48;
-            var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
-            for (int i = 0; i <= sides; i++)
-            {
-                float a = i * Mathf.PI * 2f / sides;
-                var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                v.Add(d * inner); v.Add(d); uv.Add(new Vector2(0.5f, 0.5f)); uv.Add(new Vector2(0.5f, 0.5f));
-                if (i == sides) break;
-                int b = i * 2;
-                t.AddRange(new[] { b, b + 2, b + 1, b + 1, b + 2, b + 3 });
-                t.AddRange(new[] { b, b + 1, b + 2, b + 1, b + 3, b + 2 });
-            }
-            return Store(key, v, null, uv, t);
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
+            // Cada lado com os seus vértices: dividindo, a normal daria zero e o pixel sairia inválido.
+            foreach (int s in new[] { 1, -1 })
+                for (int i = 0; i <= sides; i++)
+                {
+                    float a = i * Mathf.PI * 2f / sides;
+                    var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    int b = v.Count;
+                    v.Add(d * inner); v.Add(d); n.Add(Vector3.up * s); n.Add(Vector3.up * s); uv.Add(new Vector2(0.5f, 0.5f)); uv.Add(new Vector2(0.5f, 0.5f));
+                    if (i < sides) t.AddRange(s > 0 ? new[] { b, b + 2, b + 1, b + 1, b + 2, b + 3 } : new[] { b, b + 1, b + 2, b + 1, b + 3, b + 2 });
+                }
+            return Store(key, v, n, uv, t);
         }
 
         static Mesh BladeMesh()
@@ -292,18 +292,18 @@ namespace Fenda
         {
             if (Meshes.TryGetValue("lua", out Mesh found) && found != null) return found;
             const int steps = 20;
-            var v = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
             for (int i = 0; i <= steps; i++)
             {
                 float k = (float)i / steps, a = Mathf.Lerp(-78f, 78f, k) * Mathf.Deg2Rad, thick = Mathf.Sin(k * Mathf.PI) * 0.34f;
                 var d = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
-                v.Add(d * (1f - thick) - Vector3.forward * 0.4f); v.Add(d - Vector3.forward * 0.4f);
+                v.Add(d * (1f - thick) - Vector3.forward * 0.4f); v.Add(d - Vector3.forward * 0.4f); n.Add(Vector3.up); n.Add(Vector3.up);
                 uv.Add(Vector2.one * 0.5f); uv.Add(Vector2.one * 0.5f);
                 if (i == steps) break;
                 int b = i * 2;
                 t.AddRange(new[] { b, b + 1, b + 2, b + 2, b + 1, b + 3, b, b + 2, b + 1, b + 2, b + 3, b + 1 });
             }
-            return Store("lua", v, null, uv, t);
+            return Store("lua", v, n, uv, t);
         }
     }
 

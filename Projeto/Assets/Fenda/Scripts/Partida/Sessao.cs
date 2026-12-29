@@ -109,6 +109,7 @@ namespace Fenda
                 string reason = network.DisconnectReason;
                 s_message = reason == Full || reason == Running ? reason : _wasConnected ? "O host saiu ou a conexão caiu. A run acabou." : "Nenhuma sala respondeu nesse IP.";
             }
+            if (s_message.Length > 0) Debug.Log("[AVISO] " + s_message);
             StartCoroutine(ReloadClean());
         }
 

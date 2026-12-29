@@ -199,6 +199,9 @@ namespace Fenda.EditorTools
             Build(args[i + 1], Array.IndexOf(args, "-dev") >= 0);
         }
 
+        /// <summary>Linha de comando: confere as armas e gera a build de teste.</summary>
+        public static void ArmasEBuild() { TesteArmas.Rodar(); BuildTeste(); }
+
         /// <summary>Linha de comando: refaz materiais, prefabs e cena e já gera a build de teste.</summary>
         public static void RapidoEBuild() { Rapido(); BuildTeste(); }
 
