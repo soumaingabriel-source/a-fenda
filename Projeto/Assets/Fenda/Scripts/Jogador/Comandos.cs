@@ -14,10 +14,13 @@ namespace Fenda
     {
         const float DegreesPerCount = 0.08f;
 
-        public static bool Captured => Cursor.lockState == CursorLockMode.Locked;
+        static readonly bool Fake = Config.Flag("-teclado"); // teste: não prende o mouse de quem está no PC
+        static bool s_fake;
+        public static bool Captured => Fake ? s_fake : Cursor.lockState == CursorLockMode.Locked;
 
         public static void Lock(bool locked)
         {
+            if (Fake) { s_fake = locked; return; }
             if (Piloto.On) return;
             Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !locked;

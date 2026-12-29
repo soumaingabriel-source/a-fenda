@@ -164,6 +164,7 @@ namespace Fenda
                 if (Vector3.Distance(transform.position, p.Peito + p.Frente * 0.8f) > (p.Ficha.Is(2, 3) ? 2.8f : 1.8f)) continue;
                 if (Partida.Atual == null || (Partida.Atual.Duplas.Value & 1 << (int)Melhoria.DuplaFogo) == 0) return;
                 _fire = true;
+                Testes.Conta("flecha pegou fogo no escudo");
                 Fx.Burst(transform.position, Fx.Fire, 14, 3f, 0.3f);
                 return;
             }

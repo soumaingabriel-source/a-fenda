@@ -69,7 +69,7 @@ namespace Fenda
                 damage *= f.Damage;
                 crit = canCrit && Random.value < f.Crit;
                 if (crit) damage *= f.CritMul;
-                if (by.Classe == Classe.Soldado && target.Preso && Dupla(Melhoria.DuplaArmadilha)) damage *= 2f;
+                if (by.Classe == Classe.Soldado && target.Preso && Dupla(Melhoria.DuplaArmadilha)) { damage *= 2f; Testes.Conta("Pato sentado: dano dobrado"); }
             }
             target.Damage(damage, by, point, direction, crit, weak);
         }
@@ -189,6 +189,7 @@ namespace Fenda
                 if (hit.Marcado && Dupla(Melhoria.DuplaMarca))
                 {
                     hit.Mark(0f);
+                    Testes.Conta("Alvo pintado: tiro explodiu");
                     Explodir(p, a.Ponto, 3.4f, 60f);
                 }
                 Ferir(p, hit, damage * (weak ? 1.7f : 1f), a.Ponto, g.Direcao, weak);

@@ -25,6 +25,12 @@ namespace Fenda
             Partida match = Partida.Atual;
             if (match == null) return cmd;
             Fase phase = match.Fase.Value;
+            if (phase == Fase.Conversa && Jogador.Todos.Find(p => p != me) is Jogador friend)
+            {
+                Vector3 d = friend.Olho - me.Olho;
+                cmd.Look = new Vector2(Mathf.DeltaAngle(me.Yaw, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg), -me.Pitch - 6f) * 0.15f;
+                return cmd;
+            }
             if (phase == Fase.Lobby)
             {
                 s_ready += Time.deltaTime;
@@ -44,6 +50,14 @@ namespace Fenda
             if (!me.Vivo) return cmd;
 
             Jogador fallen = Jogador.Todos.Find(f => f != me && f.EstadoNet.Value == Estado.Caido);
+            if (phase == Fase.Luta && me.Classe == Classe.Cavaleiro && Config.Flag("-duplas") && Jogador.Todos.Find(p => p.Classe == Classe.Cacadora) is Jogador hunter)
+            {
+                // Teste da dupla: escudo na frente da flecha.
+                Vector3 front = hunter.transform.position + hunter.Frente * 1.4f;
+                if (Vector3.Distance(front, me.transform.position) > 0.7f) Walk(me, front, ref cmd);
+                cmd.AltHeld = true;
+                return cmd;
+            }
             s_target = Target(me);
             if (fallen != null && (s_target == null || Vector3.Distance(fallen.transform.position, me.transform.position) < 14f))
             {

@@ -73,9 +73,26 @@ namespace Fenda
         {
             if (!s_window && !Config.Flag("-piloto") && Config.Argument("-screen-width") == null) Config.Current.ApplyWindow();
             s_window = true;
+            ProceduralAudio.Aquecer();
+            TesteTeclado.Comecar();
+            if (Config.Argument("-telas") != null) StartCoroutine(Fotografar(Config.Argument("-telas")));
             Testes.Comecar(this);
         }
         static bool s_window;
+
+        /// <summary>Teste: fotografa cada tela do menu e fecha.</summary>
+        System.Collections.IEnumerator Fotografar(string folder)
+        {
+            System.IO.Directory.CreateDirectory(folder);
+            foreach (Tela screen in new[] { Tela.Nada, Tela.Entrar, Tela.Opcoes, Tela.Creditos })
+            {
+                s_screen = screen;
+                yield return new WaitForSeconds(1.5f);
+                ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(folder, $"tela_{(int)screen}.png"));
+                yield return new WaitForSeconds(0.4f);
+            }
+            Application.Quit();
+        }
 
         void Update()
         {

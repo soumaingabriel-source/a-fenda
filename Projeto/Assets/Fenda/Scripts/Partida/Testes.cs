@@ -66,6 +66,17 @@ namespace Fenda
             }
         }
 
+        static readonly System.Collections.Generic.Dictionary<string, int> s_counts = new System.Collections.Generic.Dictionary<string, int>();
+
+        /// <summary>Anota no log dos testes que um efeito raro aconteceu.</summary>
+        public static void Conta(string what)
+        {
+            if (!Piloto.On) return;
+            s_counts.TryGetValue(what, out int n);
+            s_counts[what] = ++n;
+            if (n == 1 || n == 10 || n == 100) Debug.Log($"[DUPLA] {what} ({n}x)");
+        }
+
         public static void Tick()
         {
             if (!s_on) return;
@@ -74,6 +85,7 @@ namespace Fenda
             s_frames++;
             s_time += Time.unscaledDeltaTime;
             s_worst = Mathf.Max(s_worst, Time.unscaledDeltaTime);
+            if (Time.unscaledDeltaTime > 0.15f) Debug.Log($"[LENTO] {Time.unscaledDeltaTime * 1000f:0} ms em {s_state}, {Time.unscaledTime:0.0} s");
             Partida m = Partida.Atual;
             Jogador me = Jogador.Local;
             if (s_quitAt > 0f && Time.unscaledTime > s_quitAt) { Application.Quit(); return; }
@@ -83,7 +95,7 @@ namespace Fenda
             {
                 s_state = state;
                 Debug.Log($"[TESTE] {Time.unscaledTime:0} s  {state}  vida {me.Hp.Value:0}/{me.Ficha.MaxHp:0} {me.EstadoNet.Value}  {me.Classe} caminho {me.Ficha.Path} nível {me.Ficha.Level}  erros {s_errors}");
-                if (m.Fase.Value is Fase.Roleta or Fase.Luta or Fase.Recompensa or Fase.Votacao or Fase.Fim) s_nextPhoto = Time.unscaledTime + (m.Fase.Value == Fase.Luta ? Mathf.Min(3.5f, Each) : 1.2f);
+                if (m.Fase.Value is Fase.Lobby or Fase.Conversa or Fase.Roleta or Fase.Luta or Fase.Recompensa or Fase.Votacao or Fase.Fim) s_nextPhoto = Time.unscaledTime + (m.Fase.Value == Fase.Luta ? Mathf.Min(3.5f, Each) : 1.2f);
             }
             foreach (Jogador p in Jogador.Todos)
             {
@@ -107,13 +119,14 @@ namespace Fenda
             if (m.IsServer)
             {
                 if (Config.Flag("-imortal")) foreach (Jogador p in Jogador.Todos) p.Imortal = true;
-                if (Go != null && !s_gone && m.Fase.Value == Fase.Conversa) { s_gone = true; m.DebugIr(Go[0] - '0', Go[1] - '0'); }
+                if (Config.Flag("-duplas") && m.Fase.Value == Fase.Conversa && m.Duplas.Value == 0) m.Duplas.Value = ~0;
                 if (Give > 0 && !s_given && m.Fase.Value == Fase.Conversa)
                 {
                     s_given = true;
                     int path = int.TryParse(Config.Argument("-caminho"), out int c) ? c : 0;
                     foreach (Jogador p in Jogador.Todos) for (int i = 0; i < Give; i++) m.ServerDar(p, (Melhoria)path);
                 }
+                if (Go != null && !s_gone && m.Fase.Value == Fase.Conversa) { s_gone = true; m.DebugIr(Go[0] - '0', Go[1] - '0'); }
             }
             if (m.Fase.Value != Fase.Fim) { s_endAt = -1f; return; }
             if (s_endAt > 0f && Time.unscaledTime < s_endAt) return;

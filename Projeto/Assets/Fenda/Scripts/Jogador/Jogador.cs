@@ -391,6 +391,7 @@ namespace Fenda
             if (Has(Pose.Investindo) && front) damage *= 0.25f;
             else if (Has(Pose.Bloqueando) && front) return Block(damage, from, source, heavy);
             else if (ProtegidoPor(from) is Jogador wall) { damage *= 0.3f; Partida.Atual.FxRpc(FxKind.Block, wall.Peito + wall.Frente, wall.Frente, 1f); }
+            if (Todos.Count == 1) damage *= 0.75f; // sozinho ninguém divide a atenção dos inimigos
             if (Imortal) return true;
             Hp.Value = Mathf.Max(0f, Hp.Value - damage);
             if (push != default) PushRpc(push);

@@ -55,9 +55,38 @@ namespace Fenda
 
         delegate float Voice(float time, float noise, float lowNoise);
 
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, float[]> Prontos = new System.Collections.Concurrent.ConcurrentDictionary<string, float[]>();
+        [System.ThreadStatic] static bool s_ahead;
+        static bool s_warm;
+
+        /// <summary>Calcula os sons compridos em outra linha de execução, para a música não travar o começo da luta.</summary>
+        public static void Aquecer()
+        {
+            if (s_warm) return;
+            s_warm = true;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                s_ahead = true;
+                for (int i = 0; i < 3; i++) Ambience(i);
+                Music(1); Music(2);
+                s_ahead = false;
+            });
+        }
+
         static AudioClip Build(string name, float seconds, Voice voice, float lowPass)
         {
+            if (s_ahead) { Prontos[name] = Render(name, seconds, voice, lowPass); return null; }
             if (Cache.TryGetValue(name, out AudioClip cached) && cached != null) return cached;
+            if (!Prontos.TryRemove(name, out float[] data)) data = Render(name, seconds, voice, lowPass);
+            AudioClip clip = AudioClip.Create(name, data.Length, 1, Rate, false);
+            clip.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            clip.SetData(data, 0);
+            Cache[name] = clip;
+            return clip;
+        }
+
+        static float[] Render(string name, float seconds, Voice voice, float lowPass)
+        {
             int seed = 17;
             foreach (char c in name) seed = seed * 31 + c;
             var rng = new System.Random(seed);
@@ -69,11 +98,8 @@ namespace Fenda
                 low += (noise - low) * lowPass;
                 data[i] = Mathf.Clamp(voice(i / (float)Rate, noise, low), -1f, 1f);
             }
-            AudioClip clip = AudioClip.Create(name, data.Length, 1, Rate, false);
-            clip.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            clip.SetData(data, 0);
-            Cache[name] = clip;
-            return clip;
+            return data;
         }
+
     }
 }
