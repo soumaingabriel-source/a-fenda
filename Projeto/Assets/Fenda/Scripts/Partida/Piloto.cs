@@ -13,7 +13,7 @@ namespace Fenda
         public static readonly bool On = Config.Flag("-piloto");
         static readonly int Path = int.TryParse(Config.Argument("-caminho"), out int p) ? p : -1;
         static NavMeshPath s_path;
-        static float s_repath, s_strafe = 1f, s_strafeAt, s_dash, s_pick, s_block, s_stuck, s_jump, s_ready;
+        static float s_repath, s_strafe = 1f, s_strafeAt, s_dash, s_pick, s_block, s_stuck, s_jump, s_ready, s_report;
         static Vector3 s_goal, s_last;
         static bool s_wasHeld;
         static Inimigo s_target;
@@ -50,6 +50,7 @@ namespace Fenda
                 Walk(me, fallen.transform.position, ref cmd);
                 return cmd;
             }
+            if (s_target != null && Time.time > s_report) { s_report = Time.time + 12f; Debug.Log($"[PILOTO] em {me.transform.position} alvo {s_target.Kind} em {s_target.transform.position} vida {s_target.Hp.Value:0}, vejo {!Physics.Linecast(me.Olho, s_target.Centro, Camadas.Solido)}, meta {s_goal}, caminho {s_path?.status}"); }
             if (s_target != null) { Fight(me, ref cmd, true); return cmd; }
             if (s_wasHeld) { cmd.FireUp = true; s_wasHeld = false; }
             if (phase == Fase.Caminho && match.Sala.Value >= 0 && match.Sala.Value < Mundo.Salas.Count) Walk(me, Mundo.Salas[match.Sala.Value].Entrada + new Vector3((me.OwnerClientId % 4) * 1.4f - 2f, 0f, 1.5f), ref cmd);

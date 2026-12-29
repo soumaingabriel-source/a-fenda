@@ -115,7 +115,7 @@ namespace Fenda
             Arma gun = me.Arma;
             if (gun == null) return;
             float cx = w * 0.5f, left = gun.HabilidadeEm;
-            var box = new Rect(cx - 40f, y - 8f, 80f, 80f);
+            var box = new Rect(cx - 40f, y - 22f, 80f, 80f);
             Ui.Fill(box, new Color(0.03f, 0.03f, 0.05f, 0.7f), 10f);
             float ready = 1f - Mathf.Clamp01(left / Mathf.Max(0.1f, gun.HabilidadeTotal));
             Ui.Fill(new Rect(box.x, box.yMax - box.height * ready, box.width, box.height * ready), new Color(me.Cor.r, me.Cor.g, me.Cor.b, left <= 0f ? 0.85f : 0.3f), 10f);
@@ -191,7 +191,7 @@ namespace Fenda
                 Ui.Fill(new Rect(x, 30f, 294f, phase == Fase.Luta ? 74f : 40f), new Color(0.03f, 0.03f, 0.05f, 0.55f), 6f);
                 string room = match.Sala.Value < 0 ? "entrada" : match.Sala.Value >= Mundo.SalasPorMundo ? "chefe" : $"sala {match.Sala.Value + 1} de {Mundo.SalasPorMundo}";
                 Ui.Text(new Rect(x + 14f, 32f, 266f, 36f), $"Mundo {Mathf.Max(1, Mundo.Qual)}  ·  {room}", 19f, Ui.Dim, TextAnchor.MiddleRight);
-                if (phase == Fase.Luta) Ui.Text(new Rect(x + 14f, 64f, 266f, 36f), $"Inimigos: {match.Restantes.Value}" + (match.Ondas.Value > 0 ? $"   onda {match.Onda.Value}/{match.Ondas.Value}" : ""), 21f, Color.white, TextAnchor.MiddleRight, true);
+                if (phase == Fase.Luta) Ui.Text(new Rect(x - 86f, 64f, 366f, 36f), $"Inimigos: {match.Restantes.Value}" + (match.Ondas.Value > 0 ? $"   onda {match.Onda.Value}/{match.Ondas.Value}" : ""), 21f, Color.white, TextAnchor.MiddleRight, true);
             }
         }
 

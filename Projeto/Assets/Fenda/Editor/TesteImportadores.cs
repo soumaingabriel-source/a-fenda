@@ -56,6 +56,35 @@ namespace Fenda.EditorTools
             Check(Texturas.Importar(folder, false).Contains(" 1 atualizada"), "rodar de novo sem mudar nada só repete a que falhou");
             Picture(Path.Combine(folder, "cidade_neon.png"), 640, 640, 5);
             Check(Texturas.Importar(folder, false).Contains(" 2 atualizada"), "trocar uma imagem atualiza só ela");
+
+            // Tijolos que já repetem, com o rejunte bem na borda: o importador não pode "consertar".
+            Bricks(Path.Combine(folder, "castelo_chao.png"));
+            Check(Texturas.Importar(folder, false).Contains("castelo_chao: tratada (castelo_chao.png, já repetia bem)"), "tijolos que já repetem passam sem conserto");
+            var wall = new Texture2D(2, 2);
+            wall.LoadImage(File.ReadAllBytes(Texturas.Out + "castelo_chao.png"));
+            Color[] bricks = wall.GetPixels();
+            float side = Texturas.SeamScore(bricks, true), top = Texturas.SeamScore(bricks, false);
+            Check(side < 1.35f && top < 1.35f, $"tijolos: igualar a luz não criou emenda, {side:0.00} / {top:0.00}");
+            UnityEngine.Object.DestroyImmediate(wall);
+        }
+
+        /// <summary>Parede de tijolos de 1024x1024 que repete certinho, com um lado mais claro e o rejunte passando na borda.</summary>
+        static void Bricks(string file)
+        {
+            const int n = 1024, w = 256, h = 128;
+            var tex = new Texture2D(n, n, TextureFormat.RGB24, false);
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    int v = (y - 3 + n) % n, row = v / h, u = (x - 3 + row % 2 * w / 2 + n) % n;
+                    int gap = Mathf.Min(Mathf.Min(u % w, w - u % w), Mathf.Min(v % h, h - v % h));
+                    float light = 0.75f + 0.25f * Mathf.Sin(x * 2f * Mathf.PI / n) * Mathf.Cos(y * 2f * Mathf.PI / n);
+                    px[y * n + x] = Color.Lerp(new Color(0.2f, 0.18f, 0.16f), new Color(0.7f, 0.66f, 0.6f) * light, Mathf.SmoothStep(0f, 1f, gap / 10f));
+                }
+            tex.SetPixels(px);
+            File.WriteAllBytes(file, tex.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(tex);
         }
 
         static void Picture(string file, int w, int h, int seed)

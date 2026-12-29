@@ -341,13 +341,14 @@ namespace Fenda
         IEnumerator Lutar(int world, int r)
         {
             int[,] waves = Lutas[r];
-            int count = waves.GetLength(0), players = Mathf.Max(1, Jogador.Todos.Count);
+            // Na Cidade a arma já está forte: cada sala repete a primeira onda no fim.
+            int own = waves.GetLength(0), count = own + (world == 2 ? 1 : 0), players = Mathf.Max(1, Jogador.Todos.Count);
             Ondas.Value = (byte)count;
             Bicho[] kinds = world == 1 ? new[] { Bicho.Esqueleto, Bicho.Besteiro, Bicho.Brutamontes } : new[] { Bicho.Robo, Bicho.Drone, Bicho.Cao };
             float more = 1f + 0.5f * (players - 1);
             int Count(int w, int k)
             {
-                float n = waves[w, k] * (k == 2 && world == 1 ? 1f + 0.34f * (players - 1) : more);
+                float n = waves[w % own, k] * (k == 2 && world == 1 ? 1f + 0.34f * (players - 1) : more);
                 if (world == 2) n = k == 0 ? n * 0.7f : k == 2 ? n * 3f + (w == 1 ? 2f : 0f) : n;
                 return Mathf.RoundToInt(n);
             }
@@ -368,6 +369,7 @@ namespace Fenda
                         later--;
                     }
                     Restantes.Value = later + _spawning + InimigosVivos;
+                    if (queue.Count == 0 && _spawning == 0 && InimigosVivos <= 4) Desencalhar(r);
                     yield return new WaitForSeconds(0.14f);
                 }
             }
@@ -396,6 +398,25 @@ namespace Fenda
             Inimigo.Criar(kind, at, hp, (_world == 2 ? 1.3f : 1f) * (1f + 0.08f * (players - 1)));
         }
 
+        static bool Alcanca(Vector3 from, Vector3 to)
+        {
+            var path = new NavMeshPath();
+            return NavMesh.SamplePosition(to, out NavMeshHit b, 3f, NavMesh.AllAreas) && NavMesh.CalculatePath(from, b.position, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete;
+        }
+
+        /// <summary>Ninguém se fere há muito tempo com poucos inimigos restando: traz os perdidos para perto.</summary>
+        void Desencalhar(int r)
+        {
+            foreach (Inimigo e in Inimigo.Todos.ToArray())
+            {
+                if (e.Chefe || !e.Vivo || Time.time - Mathf.Max(e.UltimoGolpe, e.Nasceu) < 22f) continue;
+                Vector3 to = Ponto(r);
+                Debug.Log($"[RUN] {e.Kind} encalhado em {e.transform.position}, movido para {to}");
+                FxRpc(FxKind.Spawn, to, Vector3.up, 1f);
+                e.Mover(to);
+            }
+        }
+
         static Vector3 Ponto(int r)
         {
             Sala room = Mundo.Salas[r];
@@ -405,7 +426,7 @@ namespace Fenda
                 if (!NavMesh.SamplePosition(at, out NavMeshHit hit, 1.2f, NavMesh.AllAreas) || hit.position.y > 0.6f) continue;
                 bool near = false;
                 foreach (Jogador p in Jogador.Todos) near |= p.Vivo && Vector3.Distance(p.transform.position, hit.position) < (i < 25 ? 9f : 5f);
-                if (!near) return hit.position;
+                if (!near && Alcanca(hit.position, room.Entrada)) return hit.position;
             }
             return room.Centro + Vector3.forward * room.Comprimento * 0.3f;
         }

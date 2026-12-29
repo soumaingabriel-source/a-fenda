@@ -61,15 +61,15 @@ namespace Fenda.EditorTools
             Transparent(Asset("fx_particula", "Universal Render Pipeline/Particles/Unlit"), true, dot);
             Transparent(Asset("fx_fumaca", "Universal Render Pipeline/Particles/Unlit"), false, dot);
             Asset("base_liso_particula", "Universal Render Pipeline/Particles/Simple Lit");
-            void Sky(string name, Color tint, Color ground, float air, float exposure, float sun)
+            void Sky(string name, Color top, Color middle, Color low, Color band, float stars, float clouds)
             {
-                Material m = Asset(name, "Skybox/Procedural");
-                m.SetColor("_SkyTint", tint); m.SetColor("_GroundColor", ground); m.SetFloat("_AtmosphereThickness", air); m.SetFloat("_Exposure", exposure); m.SetFloat("_SunSize", sun);
+                Material m = Asset(name, "Fenda/Ceu");
+                m.SetColor("_Topo", top); m.SetColor("_Meio", middle); m.SetColor("_Base", low); m.SetColor("_Brilho", band); m.SetFloat("_Estrelas", stars); m.SetFloat("_Nuvens", clouds);
                 EditorUtility.SetDirty(m);
             }
-            Sky("ceu_castelo", new Color(0.36f, 0.52f, 0.72f), new Color(0.4f, 0.24f, 0.17f), 1.9f, 0.85f, 0.06f);
-            Sky("ceu_cidade", new Color(0.78f, 0.6f, 0.2f), new Color(0.12f, 0.07f, 0.22f), 0.55f, 0.32f, 0.03f);
-            Sky("ceu_fenda", new Color(0.55f, 0.8f, 0.25f), new Color(0.1f, 0.04f, 0.18f), 0.9f, 0.34f, 0f);
+            Sky("ceu_castelo", new Color(0.3f, 0.26f, 0.5f), new Color(1f, 0.52f, 0.24f), new Color(0.42f, 0.22f, 0.16f), new Color(1f, 0.62f, 0.25f), 0.1f, 0.75f);
+            Sky("ceu_cidade", new Color(0.05f, 0.04f, 0.2f), new Color(0.42f, 0.14f, 0.55f), new Color(0.08f, 0.04f, 0.16f), new Color(1f, 0.25f, 0.6f), 0.9f, 0.5f);
+            Sky("ceu_fenda", new Color(0.07f, 0.03f, 0.2f), new Color(0.32f, 0.12f, 0.5f), new Color(0.05f, 0.02f, 0.12f), new Color(0.45f, 0.3f, 1f), 1f, 0.8f);
         }
 
         static Texture2D Dot()
@@ -198,6 +198,9 @@ namespace Fenda.EditorTools
             int i = Array.IndexOf(args, "-saida");
             Build(args[i + 1], Array.IndexOf(args, "-dev") >= 0);
         }
+
+        /// <summary>Linha de comando: refaz materiais, prefabs e cena e já gera a build de teste.</summary>
+        public static void RapidoEBuild() { Rapido(); BuildTeste(); }
 
         static void Build(string file, bool development)
         {

@@ -60,6 +60,7 @@ namespace Fenda
         public Vector3 Topo => transform.position + Vector3.up * (_kind == Bicho.Drone ? 0.6f : Dados.Height + 0.25f);
         public float DanoVezes => _damageScale;
         public float UltimoGolpe { get; private set; } = -10f;
+        public float Nasceu { get; private set; }
         public CorpoInimigo Corpo { get; private set; }
 
         public bool Tem(Mal m) => (Males.Value & m) != 0;
@@ -95,6 +96,7 @@ namespace Fenda
 
         public override void OnNetworkSpawn()
         {
+            Nasceu = Time.time;
             Todos.Add(this);
             Ids[NetworkObjectId] = this;
             gameObject.layer = Camadas.Inimigo;
@@ -144,6 +146,8 @@ namespace Fenda
         int _bleedStacks;
         Jogador _bleedBy, _poisonBy, _fireBy;
         Vector3 _push;
+
+        public void Mover(Vector3 to) { Agent.Warp(to); Nasceu = Time.time; }
 
         public bool Parado => Time.time < _stunUntil || !Chefe && Time.time < _trapUntil;
 

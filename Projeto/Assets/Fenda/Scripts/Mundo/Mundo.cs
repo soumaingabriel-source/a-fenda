@@ -123,7 +123,7 @@ namespace Fenda
             }
             if (world == 1) Set(new Color(1f, 0.66f, 0.36f), 2.4f, new Vector3(38f, -52f, 0f), new Color(0.5f, 0.42f, 0.45f), new Color(0.42f, 0.32f, 0.28f), new Color(0.22f, 0.16f, 0.14f), new Color(0.5f, 0.27f, 0.17f), 30f, 170f, new Color(1f, 0.97f, 0.92f), 0.25f);
             else if (world == 2) Set(new Color(0.45f, 0.6f, 1f), 1.5f, new Vector3(46f, 40f, 0f), new Color(0.28f, 0.32f, 0.55f), new Color(0.36f, 0.24f, 0.44f), new Color(0.16f, 0.1f, 0.2f), new Color(0.13f, 0.08f, 0.24f), 25f, 150f, new Color(0.97f, 0.97f, 1f), 0.35f);
-            else Set(new Color(0.75f, 0.6f, 1f), 1.8f, new Vector3(50f, 30f, 0f), new Color(0.4f, 0.32f, 0.6f), new Color(0.32f, 0.22f, 0.42f), new Color(0.15f, 0.1f, 0.22f), new Color(0.11f, 0.05f, 0.2f), 30f, 120f, Color.white, 0.25f);
+            else Set(new Color(0.85f, 0.75f, 1f), 2.6f, new Vector3(50f, 30f, 0f), new Color(0.62f, 0.52f, 0.85f), new Color(0.5f, 0.38f, 0.6f), new Color(0.15f, 0.1f, 0.22f), new Color(0.11f, 0.05f, 0.2f), 30f, 120f, Color.white, 0.25f);
         }
 
         public static void AplicarClima(float hurt) => Config.Mood(s_filter, s_exposure, hurt);

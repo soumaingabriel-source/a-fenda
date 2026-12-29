@@ -428,7 +428,7 @@ GameObject:
   m_Component:
   - component: {fileID: 998029761630245714}
   - component: {fileID: 7603266494098830275}
-  - component: {fileID: 8199934133892951630}
+  - component: {fileID: 206746951055712454}
   m_Layer: 0
   m_Name: cavaleiro
   m_TagString: Untagged
@@ -474,7 +474,7 @@ Animator:
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
---- !u!114 &8199934133892951630
+--- !u!114 &206746951055712454
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
