@@ -1,0 +1,8 @@
+pistoleiro=provisorio
+cavaleiro=provisorio
+soldado=provisorio
+cacadora=provisorio
+esqueleto=provisorio
+besteiro=provisorio
+brutamontes=provisorio
+rei=provisorio

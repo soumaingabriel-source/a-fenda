@@ -1,0 +1,165 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace Fenda
+{
+    /// <summary>
+    /// Piloto automático dos testes (-piloto): joga a run inteira pelos mesmos comandos de uma pessoa.
+    /// -caminho 0..2 escolhe o caminho; -runs N joga N runs; -forte e -imortal ajudam a testar só o fluxo.
+    /// </summary>
+    public static class Piloto
+    {
+        public static readonly bool On = Config.Flag("-piloto");
+        static readonly int Path = int.TryParse(Config.Argument("-caminho"), out int p) ? p : -1;
+        static NavMeshPath s_path;
+        static float s_repath, s_strafe = 1f, s_strafeAt, s_dash, s_pick, s_block, s_stuck, s_jump, s_ready;
+        static Vector3 s_goal, s_last;
+        static bool s_wasHeld;
+        static Inimigo s_target;
+
+        public static Comando Decidir(Jogador me)
+        {
+            var cmd = new Comando();
+            Partida match = Partida.Atual;
+            if (match == null) return cmd;
+            Fase phase = match.Fase.Value;
+            if (phase == Fase.Lobby)
+            {
+                s_ready += Time.deltaTime;
+                if (s_ready > 1.2f && !me.Pronto.Value) { me.Pronto.Value = true; s_ready = 0f; }
+                Walk(me, new Vector3(Mathf.Sin(Time.time) * 5f, 0f, Mathf.Cos(Time.time) * 5f), ref cmd);
+                return cmd;
+            }
+            if (phase == Fase.Recompensa && me.Escolhendo.Value && match.MinhaOferta != null)
+            {
+                s_pick += Time.deltaTime;
+                if (s_pick > 1f) { s_pick = 0f; me.EscolherRpc(me.Ficha.Path < 0 ? (Path >= 0 ? Path : Random.Range(0, 3)) : match.MinhaOferta[2] >= Melhoria.DuplaMarca && Random.value < 0.6f ? 2 : 0); }
+                return cmd;
+            }
+            if (phase == Fase.Votacao && match.MeuVoto < 0) { match.MeuVoto = Random.Range(0, 3); me.VotarRpc(match.MeuVoto); return cmd; }
+            if (me.EstadoNet.Value == Estado.Caido) { cmd.Use = true; return cmd; }
+            if (!me.Vivo) return cmd;
+
+            Jogador fallen = Jogador.Todos.Find(f => f != me && f.EstadoNet.Value == Estado.Caido);
+            s_target = Target(me);
+            if (fallen != null && (s_target == null || Vector3.Distance(fallen.transform.position, me.transform.position) < 14f))
+            {
+                float d = Vector3.Distance(fallen.transform.position, me.transform.position);
+                if (d < 2f) { cmd.Use = true; if (s_target != null) Fight(me, ref cmd, false); return cmd; }
+                Walk(me, fallen.transform.position, ref cmd);
+                return cmd;
+            }
+            if (s_target != null) { Fight(me, ref cmd, true); return cmd; }
+            if (s_wasHeld) { cmd.FireUp = true; s_wasHeld = false; }
+            if (phase == Fase.Caminho && match.Sala.Value >= 0 && match.Sala.Value < Mundo.Salas.Count) Walk(me, Mundo.Salas[match.Sala.Value].Entrada + new Vector3((me.OwnerClientId % 4) * 1.4f - 2f, 0f, 1.5f), ref cmd);
+            return cmd;
+        }
+
+        static Inimigo Target(Jogador me)
+        {
+            Inimigo best = null;
+            float score = float.MaxValue;
+            foreach (Inimigo e in Inimigo.Todos)
+            {
+                if (!e.Vivo) continue;
+                float d = Vector3.Distance(e.Centro, me.Peito);
+                if (Physics.Linecast(me.Olho, e.Centro, Camadas.Solido)) d += 25f;
+                if (me.Classe == Classe.Cavaleiro && e.Kind == Bicho.Drone) d += 12f;
+                if (e == s_target) d *= 0.8f;
+                if (d < score) { score = d; best = e; }
+            }
+            return best;
+        }
+
+        static void Fight(Jogador me, ref Comando cmd, bool move)
+        {
+            Inimigo e = s_target;
+            bool knight = me.Classe == Classe.Cavaleiro, sees = !Physics.Linecast(me.Olho, e.Centro, Camadas.Solido);
+            Vector3 aim = e.Centro;
+            Alvo weak = e.Zonas.Find(z => z != null && z.Fraco);
+            if (weak != null && (e.Chefe || Mathf.Repeat(Time.time, 3f) < 1.2f) && !Physics.Linecast(me.Olho, weak.transform.position, Camadas.Solido)) aim = weak.transform.position;
+            float distance = Vector3.Distance(me.Peito, e.Centro) - e.Raio;
+            if (me.Classe == Classe.Cacadora) aim += Vector3.up * distance * 0.018f;
+            Quaternion want = Quaternion.LookRotation(aim - me.Olho);
+            float yaw = Mathf.DeltaAngle(me.Yaw, want.eulerAngles.y), pitch = -Mathf.DeltaAngle(0f, want.eulerAngles.x) - me.Pitch;
+            float turn = 1f - Mathf.Exp(-13f * Time.deltaTime);
+            cmd.Look = new Vector2(Mathf.Clamp(yaw * turn, -9f, 9f), Mathf.Clamp(pitch * turn, -7f, 7f));
+            bool aimed = Mathf.Abs(yaw) < (knight ? 30f : 5f) && Mathf.Abs(pitch) < (knight ? 40f : 6f);
+
+            bool reach = knight ? distance < 2.6f && Mathf.Abs(e.Centro.y - me.Peito.y) < 3.4f : sees;
+            bool fire = reach && aimed;
+            switch (me.Classe)
+            {
+                case Classe.Pistoleiro:
+                    cmd.FireHeld = fire;
+                    cmd.FireDown = fire && Time.time > s_block;
+                    if (cmd.FireDown) s_block = Time.time + 0.2f;
+                    break;
+                case Classe.Cacadora:
+                    cmd.FireHeld = sees && (me.Arma == null || me.Arma.Carga < 0.97f || !aimed);
+                    cmd.FireDown = cmd.FireHeld && !s_wasHeld;
+                    cmd.FireUp = !cmd.FireHeld && s_wasHeld;
+                    s_wasHeld = cmd.FireHeld;
+                    break;
+                case Classe.Cavaleiro:
+                    bool guard = Mathf.Repeat(Time.time, 3.4f) < 0.7f && distance < 9f;
+                    cmd.AltHeld = guard;
+                    cmd.AltDown = guard && Mathf.Repeat(Time.time, 3.4f) < Time.deltaTime * 1.5f;
+                    bool ranged = me.Ficha.Is(1, 2) && sees && aimed && distance < 16f;
+                    cmd.FireHeld = false;
+                    if (!guard && (fire || ranged) && Time.time > s_block) { cmd.FireDown = true; cmd.FireUp = true; s_block = Time.time + 0.12f; }
+                    break;
+                default: cmd.FireHeld = fire; cmd.FireDown = fire; break;
+            }
+            cmd.Ability = sees && aimed && distance < (knight ? 8f : 15f) && (!knight || distance > 3f || e.Chefe);
+            if (!move) return;
+
+            // Corre dos avisos no chão e fica de lado, como alguém jogando de verdade.
+            if (Time.time > s_strafeAt) { s_strafeAt = Time.time + Random.Range(0.7f, 1.8f); s_strafe = Random.value < 0.5f ? -1f : 1f; }
+            float near = knight ? 1.6f : e.Chefe ? 11f : 8f;
+            Vector3 flat = e.transform.position - me.transform.position; flat.y = 0f; flat.Normalize();
+            Vector3 way;
+            if (!sees && !knight || distance > near + (knight ? 0.6f : 7f)) way = Route(me, e.Kind == Bicho.Drone ? Mundo.NoChao(e.transform.position) : e.transform.position);
+            else way = (Vector3.Cross(Vector3.up, flat) * s_strafe + (distance < near * 0.7f && !knight ? -flat : Vector3.zero)).normalized;
+            if (Fx.PerigoEm(me.transform.position, out Vector3 away)) { way = away; if (Time.time > s_dash) { s_dash = Time.time + 1.4f; cmd.Dash = true; } }
+            if (e.Kind == Bicho.Guindaste && Random.value < Time.deltaTime * 1.1f) cmd.Jump = true;
+            Move(me, way, ref cmd);
+        }
+
+        static void Walk(Jogador me, Vector3 to, ref Comando cmd)
+        {
+            Vector3 way = Route(me, to);
+            if (way.sqrMagnitude > 0.01f)
+            {
+                float yaw = Mathf.DeltaAngle(me.Yaw, Quaternion.LookRotation(way).eulerAngles.y);
+                cmd.Look = new Vector2(Mathf.Clamp(yaw * 0.12f, -8f, 8f), -me.Pitch * 0.1f);
+            }
+            Move(me, way, ref cmd);
+        }
+
+        static void Move(Jogador me, Vector3 way, ref Comando cmd)
+        {
+            Vector3 local = Quaternion.Euler(0f, -me.Yaw, 0f) * way;
+            cmd.Move = Vector2.ClampMagnitude(new Vector2(local.x, local.z), 1f);
+            if (way.sqrMagnitude < 0.1f) return;
+            if ((me.transform.position - s_last).magnitude > 0.6f) { s_last = me.transform.position; s_stuck = Time.time; }
+            if (Time.time - s_stuck > 0.9f && Time.time > s_jump) { cmd.Jump = true; s_jump = Time.time + 0.6f; s_strafe = -s_strafe; }
+        }
+
+        static Vector3 Route(Jogador me, Vector3 to)
+        {
+            Vector3 at = me.transform.position;
+            if (Time.time > s_repath || (s_goal - at).sqrMagnitude < 0.5f)
+            {
+                s_repath = Time.time + 0.35f;
+                s_goal = to;
+                s_path ??= new NavMeshPath();
+                if (NavMesh.SamplePosition(at, out NavMeshHit a, 3f, NavMesh.AllAreas) && NavMesh.SamplePosition(to, out NavMeshHit b, 5f, NavMesh.AllAreas) && NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, s_path))
+                    foreach (Vector3 corner in s_path.corners) { Vector3 flat = corner - at; flat.y = 0f; if (flat.magnitude > 0.8f) { s_goal = corner; break; } }
+            }
+            Vector3 way = s_goal - at; way.y = 0f;
+            return way.magnitude < 0.3f ? Vector3.zero : way.normalized;
+        }
+    }
+}

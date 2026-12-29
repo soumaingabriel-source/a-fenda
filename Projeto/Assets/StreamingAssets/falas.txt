@@ -1,0 +1,115 @@
+# FALAS DE A FENDA
+# Edite à vontade: uma fala por linha, no formato   evento | fala
+# Várias linhas com o mesmo evento = o jogo sorteia uma delas.
+# Eventos: ver esqueleto, ver besteiro, ver brutamontes, ver robo, ver drone, ver cao,
+#          mundo 1, mundo 2, chefe rei, chefe guindaste, cair, levantar, nivel4,
+#          com pistoleiro, com cavaleiro, com soldado, com cacadora  (papo na sala de espera)
+# Na build este arquivo fica em "A Fenda_Data/StreamingAssets/falas.txt".
+
+[pistoleiro]
+ver esqueleto | Esse aí tá precisando de um prato de comida.
+ver esqueleto | Já vi defunto mais bem vestido.
+ver besteiro | Arminha de corda? Que gracinha.
+ver brutamontes | Rapaz, esse comeu o cavalo com sela e tudo.
+ver robo | O xerife agora é de lata?
+ver drone | Mosquito desse tamanho, só na base do chumbo.
+ver cao | Que tipo de cavalo é esse?
+mundo 1 | Castelo? Eu só entrei pra usar o banheiro.
+mundo 1 | Cadê o saloon desse lugar?
+mundo 2 | Quanta luz. A conta disso aqui deve ser um assalto.
+mundo 2 | Isso não é Tombstone nem ferrando.
+chefe rei | O homem perdeu a cabeça e ainda quer briga.
+chefe guindaste | Vou precisar de uma bala maior. Bem maior.
+cair | Tô bem, tô bem... só vou deitar um pouquinho.
+cair | Avisa pra minha mãe que eu atirei primeiro.
+levantar | Levanta, parceiro, que o duelo não acabou.
+levantar | Me deve uma dose. Dupla.
+nivel4 | Agora sim, porra! Isso devia ser proibido!
+nivel4 | Se isso aqui engasgar, morre todo mundo junto.
+com cavaleiro | Tá de panela na cabeça, parceiro?
+com cavaleiro | Trouxe espada pra um tiroteio. Corajoso.
+com soldado | Quantas balas cabem nisso aí? Todas?
+com soldado | No meu tempo a gente mirava, sabia?
+com cacadora | Arco e flecha? Você veio de ônibus de excursão?
+com cacadora | Se acertar meu chapéu, a gente conversa sério.
+
+[cavaleiro]
+ver esqueleto | Ossos insolentes! Voltem já pro túmulo!
+ver esqueleto | Esse eu conheço. Me devia dinheiro.
+ver besteiro | Covarde! Desce aqui e luta feito gente!
+ver brutamontes | Bela armadura. Vou querer depois.
+ver robo | Um cavaleiro sem ninguém dentro. Que bruxaria é essa?
+ver drone | Que pássaro feio da porra.
+ver cao | Senta! Senta! ...Não sentou.
+mundo 1 | Lar doce lar. Deixei isso aqui mais limpo.
+mundo 1 | Ninguém rouba o MEU castelo!
+mundo 2 | Que vilarejo é esse que não dorme?
+mundo 2 | As tochas daqui são roxas. Isso é pecado.
+chefe rei | Majestade... o senhor deixou cair uma coisa.
+chefe guindaste | Já derrubei torre maior. Mentira, não derrubei não.
+cair | É só um arranhão! Ai. Um arranhão grande.
+cair | Diga à rainha... que eu escorreguei.
+levantar | De pé, companheiro! A honra não espera!
+levantar | Anda, levanta, que a armadura pesa e eu não vou te carregar.
+nivel4 | PELOS DEUSES, OLHA O TAMANHO DISSO!
+nivel4 | Agora eu quero ver quem fala da minha panela.
+com pistoleiro | Que varinha barulhenta é essa, feiticeiro?
+com pistoleiro | Esse chapéu protege de quê? Do bom gosto?
+com soldado | Vossa roupa é verde pra esconder o medo?
+com soldado | Trinta tiros pra matar um? Eu uso um golpe só.
+com cacadora | Fique atrás do escudo. E cuidado com as minhas costas.
+com cacadora | Senhora, essa flecha está apontada pra mim.
+
+[soldado]
+ver esqueleto | Contato! O inimigo tá... só o osso.
+ver esqueleto | Ninguém falou de esqueleto no briefing.
+ver besteiro | Atirador na frente! Com uma... besta? Sério?
+ver brutamontes | Blindado! Alguém flanqueia esse desgraçado!
+ver robo | Finalmente um alvo que eu entendo.
+ver drone | Drone! Odeio drone. Sempre odiei.
+ver cao | Cachorro armado, não! Assinei contrato contra isso!
+mundo 1 | Base, cheguei num castelo. Não, não bebi.
+mundo 1 | Perímetro: pedra, tocha e tétano.
+mundo 2 | Zona urbana. Olho nas janelas, ninguém compra nada.
+mundo 2 | Parece casa, só que pior. Muito pior.
+chefe rei | Alvo sem cabeça. Vou mirar onde, porra?
+chefe guindaste | Isso não tá no manual. Rasguei o manual.
+cair | Homem ferido! O homem sou eu!
+cair | Médico! Alguém aqui é médico? Ninguém? Beleza.
+levantar | De pé, soldado! Descansa quando morrer!
+levantar | Remendei com fita. Não olha muito.
+nivel4 | Isso viola umas doze convenções. ADOREI.
+nivel4 | Pede desculpa pros vizinhos.
+com pistoleiro | Seis tiros? Eu gasto isso pra acordar.
+com pistoleiro | Isso aí é arma ou é peça de museu?
+com cavaleiro | Colete bonito. É de quantos quilos, meu querido?
+com cavaleiro | Escudo, espada... esqueceu o rádio, tio?
+com cacadora | Silenciosa. Gostei. Fica na frente.
+com cacadora | Essa armadilha aí tá marcada no mapa, né? Né?
+
+[cacadora]
+ver esqueleto | Já limpei essa caça. Alguém remontou.
+ver esqueleto | Sem carne não tem graça.
+ver besteiro | Arco preguiçoso. Tem até gatilho.
+ver brutamontes | Bicho de casco duro. A barriga é nas costas.
+ver robo | Não sangra, não cheira. Como que rastreia isso?
+ver drone | Passarinho barulhento vira espeto.
+ver cao | Coitado, alguém trocou o cachorro por panela.
+mundo 1 | Pedra demais, mato de menos.
+mundo 1 | Aqui fede a rato e a rei.
+mundo 2 | Floresta esquisita. As árvores têm janela.
+mundo 2 | Nem estrela dá pra ver. Que lugar triste.
+chefe rei | Caça sem cabeça não rende troféu, merda.
+chefe guindaste | Já peguei javali maior. Tá, não peguei.
+cair | A caça virou eu. Que vergonha.
+cair | Não deixa os corvos chegarem perto!
+levantar | Levanta. Ferido faz barulho.
+levantar | Mastiga essa raiz. Não pergunta qual.
+nivel4 | Isso já não é caça. É desmatamento.
+nivel4 | Os espíritos da mata mandaram eu maneirar. Não vou.
+com pistoleiro | Você espanta a caça até respirando.
+com pistoleiro | Bonito chapéu. Dá pra carregar água?
+com cavaleiro | Dá pra ouvir você chegando desde ontem.
+com cavaleiro | Se esconder atrás de você conta como estratégia?
+com soldado | Verde errado pra essa época do ano, viu.
+com soldado | Tanta bala e nenhuma paciência.

@@ -1,0 +1,7 @@
+{
+    "name": "Fenda.Editor",
+    "rootNamespace": "Fenda.EditorTools",
+    "references": [ "Fenda", "Unity.Netcode.Runtime", "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime" ],
+    "includePlatforms": [ "Editor" ],
+    "autoReferenced": true
+}

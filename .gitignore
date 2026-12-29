@@ -1,0 +1,16 @@
+/Projeto/Library/
+/Projeto/Temp*/
+/Projeto/Obj/
+/Projeto/Logs/
+/Projeto/UserSettings/
+/Projeto/Build*/
+/Projeto/MemoryCaptures/
+/Projeto/Recordings/
+/Jogo/
+*.csproj
+*.sln
+*.slnx
+.vs/
+.vscode/
+.idea/
+*.log

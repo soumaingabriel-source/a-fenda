@@ -1,0 +1,260 @@
+using System.Collections.Generic;
+using Unity.Netcode;
+using Unity.Netcode.Components;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace Fenda
+{
+    public enum Bicho : byte { Esqueleto, Besteiro, Brutamontes, Rei, Robo, Drone, Cao, Guindaste, Total }
+
+    /// <summary>Parte do corpo que recebe golpe. As fracas valem mais.</summary>
+    public sealed class Alvo : MonoBehaviour
+    {
+        public Inimigo Dono;
+        public bool Fraco;
+        public float Alcance = 0.3f;
+    }
+
+    [System.Flags]
+    public enum Mal : byte { Sangue = 1, Veneno = 2, Fogo = 4, Marca = 8, Preso = 16, Tonto = 32, Furia = 64 }
+
+    /// <summary>Um inimigo. O host pensa, anda e decide o dano; os outros computadores só desenham.</summary>
+    public sealed class Inimigo : NetworkBehaviour
+    {
+        public readonly struct Info
+        {
+            public readonly string Nome, Fala;
+            public readonly float Hp, Speed, Radius, Height, Damage;
+            public Info(string nome, string fala, float hp, float speed, float radius, float height, float damage) { Nome = nome; Fala = fala; Hp = hp; Speed = speed; Radius = radius; Height = height; Damage = damage; }
+        }
+
+        public static readonly Info[] Tabela =
+        {
+            new Info("Esqueleto", "esqueleto", 78f, 5.4f, 0.4f, 1.8f, 13f),
+            new Info("Besteiro", "besteiro", 60f, 4.3f, 0.4f, 1.8f, 16f),
+            new Info("Brutamontes", "brutamontes", 340f, 3f, 0.7f, 2.5f, 34f),
+            new Info("O Rei Sem Cabeça", "rei", 3600f, 4.4f, 0.95f, 3.2f, 30f),
+            new Info("Robô de patrulha", "robo", 105f, 4.2f, 0.5f, 1.9f, 8f),
+            new Info("Drone", "drone", 62f, 5.8f, 0.5f, 0.8f, 19f),
+            new Info("Cão mecânico", "cao", 68f, 8.6f, 0.5f, 1f, 12f),
+            new Info("O Guindaste", "guindaste", 8200f, 1.6f, 2.4f, 9f, 27f)
+        };
+
+        public static readonly List<Inimigo> Todos = new List<Inimigo>();
+        static readonly Dictionary<ulong, Inimigo> Ids = new Dictionary<ulong, Inimigo>();
+
+        public readonly NetworkVariable<float> Hp = new NetworkVariable<float>(1f);
+        public readonly NetworkVariable<Mal> Males = new NetworkVariable<Mal>();
+        float _maxHp = 1f, _damageScale = 1f;
+        Bicho _kind;
+
+        public readonly List<Alvo> Zonas = new List<Alvo>();
+        public Bicho Kind => _kind;
+        public Info Dados => Tabela[(int)_kind];
+        public bool Chefe => _kind == Bicho.Rei || _kind == Bicho.Guindaste;
+        public float MaxHp => _maxHp;
+        public float Raio => Dados.Radius;
+        public bool Vivo => IsSpawned && !_dying && Hp.Value > 0f;
+        public Vector3 Centro => transform.position + Vector3.up * (_kind == Bicho.Drone ? 0f : _kind == Bicho.Guindaste ? 3f : Dados.Height * 0.55f);
+        public Vector3 Topo => transform.position + Vector3.up * (_kind == Bicho.Drone ? 0.6f : Dados.Height + 0.25f);
+        public float DanoVezes => _damageScale;
+        public float UltimoGolpe { get; private set; } = -10f;
+        public CorpoInimigo Corpo { get; private set; }
+
+        public bool Tem(Mal m) => (Males.Value & m) != 0;
+        public bool Preso => Tem(Mal.Preso);
+        public bool Marcado => Tem(Mal.Marca);
+        public bool Sangrando => _bleedUntil > Time.time;
+        public bool Envenenado => _poisonUntil > Time.time;
+
+        bool _dying;
+        Vector3 _lastPosition;
+        float _speed;
+
+        public static Inimigo Achar(ulong id) => Ids.TryGetValue(id, out Inimigo e) && e != null ? e : null;
+
+        /// <summary>Só no host.</summary>
+        public static Inimigo Criar(Bicho kind, Vector3 at, float hpScale, float damageScale)
+        {
+            if (NavMesh.SamplePosition(at, out NavMeshHit hit, 6f, NavMesh.AllAreas)) at = hit.position;
+            Inimigo e = Instantiate(Partida.Atual.InimigoPrefab, at, Quaternion.Euler(0f, 180f, 0f)).GetComponent<Inimigo>();
+            e._kind = kind;
+            e._maxHp = Tabela[(int)kind].Hp * hpScale;
+            e._damageScale = damageScale;
+            e.GetComponent<NetworkObject>().Spawn(true);
+            return e;
+        }
+
+        protected override void OnSynchronize<T>(ref BufferSerializer<T> serializer)
+        {
+            serializer.SerializeValue(ref _kind);
+            serializer.SerializeValue(ref _maxHp);
+            base.OnSynchronize(ref serializer);
+        }
+
+        public override void OnNetworkSpawn()
+        {
+            Todos.Add(this);
+            Ids[NetworkObjectId] = this;
+            gameObject.layer = Camadas.Inimigo;
+            _lastPosition = transform.position;
+            Corpo = CorpoInimigo.Criar(this);
+            if (!IsServer) return;
+            Hp.Value = _maxHp;
+            Agent = gameObject.AddComponent<NavMeshAgent>();
+            Agent.speed = Dados.Speed;
+            Agent.acceleration = 40f;
+            Agent.angularSpeed = 0f;
+            Agent.updateRotation = false;
+            Agent.radius = Mathf.Min(0.9f, Dados.Radius);
+            Agent.height = Mathf.Min(2.4f, Dados.Height);
+            Agent.stoppingDistance = 0.1f;
+            Agent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
+            Agent.avoidancePriority = Random.Range(20, 80);
+            if (_kind == Bicho.Drone) Agent.baseOffset = 4.2f;
+            Cerebro = Cerebro.Para(this);
+            _stunUntil = Time.time + 0.55f; // tempo de sair da fenda
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            Todos.Remove(this);
+            Ids.Remove(NetworkObjectId);
+        }
+
+        void Update()
+        {
+            if (!IsSpawned) return;
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+            Vector3 moved = transform.position - _lastPosition;
+            _lastPosition = transform.position;
+            moved.y = 0f;
+            _speed = Mathf.Lerp(_speed, moved.magnitude / dt, 1f - Mathf.Exp(-10f * dt));
+            Corpo.Tick(_speed, dt);
+            if (IsServer && !_dying) ServerStep(dt);
+        }
+
+        // ---------- só no host ----------
+
+        public NavMeshAgent Agent { get; private set; }
+        public Cerebro Cerebro { get; private set; }
+        float _stunUntil, _trapUntil, _markUntil, _bleedUntil, _bleedDps, _poisonUntil, _poisonDps, _fireUntil, _fireDps, _nextTick;
+        int _bleedStacks;
+        Jogador _bleedBy, _poisonBy, _fireBy;
+        Vector3 _push;
+
+        public bool Parado => Time.time < _stunUntil || !Chefe && Time.time < _trapUntil;
+
+        void ServerStep(float dt)
+        {
+            if (_push.sqrMagnitude > 0.04f)
+            {
+                if (Agent.isOnNavMesh) Agent.Move(_push * dt);
+                _push *= Mathf.Exp(-6f * dt);
+            }
+            float slow = Time.time < _trapUntil ? 0.35f : 1f;
+            Agent.speed = Dados.Speed * slow * Cerebro.Pressa;
+            if (Parado && Agent.isOnNavMesh) Agent.velocity = Vector3.zero;
+            Cerebro.Tick(dt, Parado);
+
+            if (Time.time < _nextTick) return;
+            _nextTick = Time.time + 0.4f;
+            Mal now = 0;
+            if (Sangrando) { now |= Mal.Sangue; Dot(_bleedBy, _bleedDps * _bleedStacks); } else _bleedStacks = 0;
+            if (!_dying && Envenenado)
+            {
+                now |= Mal.Veneno;
+                Dot(_poisonBy, _poisonDps);
+                // Nível 3 do Veneno: passa para o vizinho.
+                if (!_dying && _poisonBy != null && _poisonBy.Ficha.Is(1, 3))
+                    foreach (Inimigo e in Combate.Perto(Centro, 2.8f * _poisonBy.Ficha.Area)) if (e != this && !e.Envenenado) { e.Poison(_poisonBy, _poisonDps * 0.8f, 3.5f); Partida.Atual.FxRpc(FxKind.PoisonBoom, e.Centro, default, 1f); break; }
+            }
+            if (!_dying && Time.time < _fireUntil) { now |= Mal.Fogo; Dot(_fireBy, _fireDps); }
+            if (_dying) return;
+            if (Time.time < _markUntil) now |= Mal.Marca;
+            if (Time.time < _trapUntil) now |= Mal.Preso;
+            if (Time.time < _stunUntil) now |= Mal.Tonto;
+            if (Cerebro.Furia) now |= Mal.Furia;
+            if (Males.Value != now) Males.Value = now;
+        }
+
+        void Dot(Jogador by, float dps)
+        {
+            if (!_dying && dps > 0f) Damage(dps * 0.4f * (by != null ? by.Ficha.Damage : 1f), by, Centro + Random.insideUnitSphere * 0.3f, Vector3.zero, false, false);
+        }
+
+        public void Bleed(Jogador by, float dps, int maxStacks) { _bleedBy = by; _bleedDps = Mathf.Max(Sangrando ? _bleedDps : 0f, dps); _bleedStacks = Sangrando ? Mathf.Min(maxStacks, _bleedStacks + 1) : 1; _bleedUntil = Time.time + 4f; }
+        public void Poison(Jogador by, float dps, float seconds) { _poisonBy = by; _poisonDps = Mathf.Max(Envenenado ? _poisonDps : 0f, dps); _poisonUntil = Mathf.Max(_poisonUntil, Time.time + seconds); }
+        public void Burn(Jogador by, float dps, float seconds) { _fireBy = by; _fireDps = Mathf.Max(Time.time < _fireUntil ? _fireDps : 0f, dps); _fireUntil = Mathf.Max(_fireUntil, Time.time + seconds); }
+        public void Mark(float seconds) { _markUntil = Time.time + seconds; Males.Value = seconds > 0f ? Males.Value | Mal.Marca : Males.Value & ~Mal.Marca; }
+        public void Trap(float seconds) { _trapUntil = Time.time + (Chefe ? seconds * 0.6f : seconds); Males.Value |= Mal.Preso; }
+
+        public void Stun(float seconds)
+        {
+            if (Chefe) return; // chefe não fica tonto
+            if (_kind == Bicho.Brutamontes) seconds *= 0.5f;
+            _stunUntil = Mathf.Max(_stunUntil, Time.time + seconds);
+            Cerebro?.Interromper();
+        }
+
+        public void Push(Vector3 push)
+        {
+            if (Chefe) return;
+            push.y = 0f;
+            _push = Vector3.ClampMagnitude(_push + push * (_kind == Bicho.Brutamontes ? 0.35f : 1f), 16f);
+        }
+
+        public void Damage(float amount, Jogador by, Vector3 point, Vector3 direction, bool crit, bool weak)
+        {
+            if (!Vivo) return;
+            if (_kind == Bicho.Brutamontes && direction.sqrMagnitude > 0.1f)
+            {
+                // Armadura na frente, costas abertas.
+                Vector3 flat = direction; flat.y = 0f;
+                float back = Vector3.Dot(flat.normalized, transform.forward);
+                if (back > 0.25f) { amount *= 2f; weak = true; }
+                else if (back < -0.2f) { amount *= 0.45f; weak = false; Partida.Atual.FxRpc(FxKind.Block, point, -direction, 1f); }
+            }
+            else if (_kind == Bicho.Guindaste) amount *= weak ? 1.15f : 0.5f;
+            float before = Hp.Value;
+            float left = before - amount;
+            if (by != null) by.DanoTotal.Value += Mathf.Min(before, amount);
+            GolpeRpc(amount, point, direction, crit, weak, by != null ? by.OwnerClientId : ulong.MaxValue);
+            if (left > 0f) { Hp.Value = left; Cerebro.Ferido(left / _maxHp); return; }
+            _dying = true;
+            Combate.Abateu(by, this);
+            Hp.Value = 0f;
+            MorreRpc(direction, amount);
+            Partida.Atual.ServerMorreu(this);
+            NetworkObject.Despawn();
+        }
+
+        // ---------- em todos ----------
+
+        [Rpc(SendTo.Everyone, Delivery = RpcDelivery.Unreliable, InvokePermission = RpcInvokePermission.Server)]
+        void GolpeRpc(float amount, Vector3 point, Vector3 direction, bool crit, bool weak, ulong by)
+        {
+            UltimoGolpe = Time.time;
+            if (Corpo == null) return;
+            bool tick = direction == Vector3.zero;
+            if (!tick) Corpo.Impacto(Mathf.Clamp(amount / 900f, 0f, 0.09f), amount > Mathf.Min(60f, _maxHp * 0.3f));
+            if (Jogador.Local == null || by != Jogador.Local.OwnerClientId) return;
+            Fx.Damage(point, amount, crit, weak);
+            if (!tick) Hud.Acertou(crit || weak);
+        }
+
+        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+        void MorreRpc(Vector3 direction, float amount)
+        {
+            _dying = true;
+            Corpo.Morrer(direction * Mathf.Clamp(amount * 0.08f, 1.5f, 11f), amount);
+            Hud.Morreu(this);
+        }
+
+        /// <summary>Aviso de ataque: o corpo se prepara, o chão marca e o som toca, igual em todos.</summary>
+        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+        public void AvisoRpc(Ato ato, Vector3 a, Vector3 b, float seconds) => Corpo?.Ato(ato, a, b, seconds);
+    }
+}

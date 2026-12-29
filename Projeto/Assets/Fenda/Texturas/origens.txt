@@ -1,0 +1,12 @@
+castelo_parede=provisoria2
+castelo_chao=provisoria2
+castelo_madeira=provisoria2
+castelo_ferro=provisoria2
+castelo_tecido=provisoria2
+cidade_asfalto=provisoria2
+cidade_concreto=provisoria2
+cidade_metal=provisoria2
+cidade_neon=provisoria2
+robo_chapa=provisoria2
+arma_metal=provisoria2
+arma_couro=provisoria2
