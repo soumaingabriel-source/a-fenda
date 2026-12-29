@@ -54,7 +54,7 @@ namespace Fenda.EditorTools
                     {
                         px = Load(file, out string problem);
                         if (px == null) { log.AppendLine($"  {t.Name}: {problem}. Fica a provisória."); now[t.Name] = "falhou"; real--; }
-                        else { Flatten(px, 0.7f); px = Seamless(px, out string seam); log.AppendLine($"  {t.Name}: tratada ({Path.GetFileName(file)}, {seam})"); }
+                        else { px = Treat(px, out string seam); log.AppendLine($"  {t.Name}: tratada ({Path.GetFileName(file)}, {seam})"); }
                     }
                     px ??= Provisorias.Make(t.Name, N);
                     Save(t.Name, px, t.Bump);
@@ -138,47 +138,62 @@ namespace Fenda.EditorTools
         static float Lum(Color c) => c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
 
         /// <summary>Tira manchas grandes de luz (canto escuro, brilho no meio), que entregam a repetição.</summary>
-        static void Flatten(Color[] px, float amount)
+        /// <param name="wrapX">A imagem já repete de lado: a luz da borda é medida dando a volta, para a correção não criar emenda.</param>
+        /// <param name="wrapY">O mesmo para cima e para baixo.</param>
+        static void Flatten(Color[] px, float amount, bool wrapX, bool wrapY)
         {
-            const int cells = 8, size = N / cells;
+            const int cells = 8, size = N / cells, wide = cells + 2;
             var low = new Color[cells * cells];
             Color mean = default;
             for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) { low[y / size * cells + x / size] += px[y * N + x]; mean += px[y * N + x]; }
             for (int i = 0; i < low.Length; i++) low[i] /= size * size;
             mean /= N * N;
+            // Uma moldura em volta: o lado oposto se a imagem dá a volta, ou a própria borda repetida.
+            int Cell(int i, bool wrap) => wrap ? (i - 1 + cells) % cells : Mathf.Clamp(i - 1, 0, cells - 1);
+            var framed = new Color[wide * wide];
+            for (int y = 0; y < wide; y++) for (int x = 0; x < wide; x++) framed[y * wide + x] = low[Cell(y, wrapY) * cells + Cell(x, wrapX)];
             for (int y = 0; y < N; y++)
                 for (int x = 0; x < N; x++)
                 {
-                    Color c = px[y * N + x], shade = Bilinear(low, cells, (x + 0.5f) / size - 0.5f, (y + 0.5f) / size - 0.5f);
+                    Color c = px[y * N + x], shade = Bilinear(framed, wide, (x + 0.5f) / size + 0.5f, (y + 0.5f) / size + 0.5f);
                     float gain = Mathf.Lerp(1f, Lum(mean) / Mathf.Max(0.02f, Lum(shade)), amount);
                     gain = Mathf.Clamp(gain, 0.6f, 1.7f);
                     px[y * N + x] = new Color(Mathf.Clamp01(c.r * gain), Mathf.Clamp01(c.g * gain), Mathf.Clamp01(c.b * gain), 1f);
                 }
         }
 
-        /// <summary>Quanto a emenda aparece: diferença na borda dividida pela diferença normal entre vizinhos. Perto de 1 = invisível.</summary>
+        /// <summary>
+        /// Quanto a emenda aparece: diferença na borda dividida pela diferença normal entre vizinhos. Até perto de 1 = invisível.
+        /// O normal é o maior entre a média da imagem e a média das linhas coladas na borda: um rejunte que passa bem
+        /// na borda muda muito de cor, mas muda aos poucos, e isso não é emenda.
+        /// </summary>
         public static float SeamScore(Color[] px, bool horizontal)
         {
-            double edge = 0, inside = 0;
+            double edge = 0, inside = 0, near = 0;
             Color At(int along, int across) => horizontal ? px[along * N + across] : px[across * N + along];
             for (int i = 0; i < N; i++)
             {
                 edge += Diff(At(i, N - 1), At(i, 0));
                 for (int k = 0; k < 16; k++) { int c = 31 + k * 60; inside += Diff(At(i, c), At(i, c + 1)) / 16.0; }
+                for (int k = 1; k <= 3; k++) near += (Diff(At(i, N - 1 - k), At(i, N - k)) + Diff(At(i, k - 1), At(i, k))) / 6.0;
             }
-            return (float)(edge / Math.Max(1e-6, inside));
+            return (float)(edge / Math.Max(1e-6, Math.Max(inside, near)));
         }
 
         static float Diff(Color a, Color b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b);
 
-        static Color[] Seamless(Color[] px, out string note)
+        /// <summary>Iguala a luz e fecha a emenda, só nas direções em que a imagem ainda não repete.</summary>
+        static Color[] Treat(Color[] px, out string note)
         {
-            float before = Mathf.Max(SeamScore(px, true), SeamScore(px, false));
-            if (before < 1.35f) { note = "já repetia bem"; return px; }
-            Color[] turned = Transpose(CloseX(px));
-            Color[] done = Transpose(CloseX(turned));
-            note = $"emenda {before:0.0} → {Mathf.Max(SeamScore(done, true), SeamScore(done, false)):0.0}";
-            return done;
+            // A nota sai da imagem como veio, antes de mexer na luz.
+            float x = SeamScore(px, true), y = SeamScore(px, false);
+            bool goodX = x < 1.35f, goodY = y < 1.35f;
+            Flatten(px, 0.7f, goodX, goodY);
+            if (goodX && goodY) { note = "já repetia bem"; return px; }
+            if (!goodX) px = CloseX(px);
+            if (!goodY) px = Transpose(CloseX(Transpose(px)));
+            note = $"emenda {Mathf.Max(x, y):0.0} → {Mathf.Max(SeamScore(px, true), SeamScore(px, false)):0.0}";
+            return px;
         }
 
         static Color[] Transpose(Color[] px)
