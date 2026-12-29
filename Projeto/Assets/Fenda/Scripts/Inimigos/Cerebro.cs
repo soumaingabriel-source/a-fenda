@@ -357,6 +357,9 @@ namespace Fenda
         protected override void Think(float dt)
         {
             _angle += dt * 40f;
+            // Perto do Cavaleiro ele voa ao alcance da espada; para os outros, só dá um rasante depois de soltar a bomba.
+            float height = Target.Classe == Classe.Cavaleiro ? 2.5f : Cooldown > 1.4f ? 3f : 4.2f;
+            E.Agent.baseOffset = Mathf.MoveTowards(E.Agent.baseOffset, height, dt * 2.2f);
             Go(Target.transform.position + Quaternion.Euler(0f, _angle, 0f) * Vector3.forward * 3f, dt);
             Face(ToTarget, 300f, dt);
             if (Cooldown > 0f || Distance > 9f) return;

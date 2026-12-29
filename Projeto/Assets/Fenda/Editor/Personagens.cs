@@ -43,6 +43,7 @@ namespace Fenda.EditorTools
                         missing.Add(key);
                         now[key] = stamp;
                         if (old != null && old != stamp) Humanoide.Provisorio(key);
+                        Limpar(key);
                         continue;
                     }
                     if (!force && old == stamp) { now[key] = stamp; real++; continue; }
@@ -57,6 +58,7 @@ namespace Fenda.EditorTools
                         now[key] = "falhou";
                         missing.Add(key);
                         Humanoide.Provisorio(key);
+                        Limpar(key);
                         log.AppendLine($"  {key}: NÃO entrou ({error.Message}). Fica o provisório.");
                         if (error is not Problema) Debug.LogWarning(error.ToString());
                     }
@@ -70,6 +72,9 @@ namespace Fenda.EditorTools
             if (!Application.isBatchMode) EditorUtility.DisplayDialog("Importar personagens", text, "Ok");
             return text;
         }
+
+        /// <summary>Apaga a cópia tratada de um personagem que voltou a ser provisório. O original do Gabriel não é tocado.</summary>
+        static void Limpar(string key) { if (AssetDatabase.IsValidFolder(Work + key)) AssetDatabase.DeleteAsset(Work + key); }
 
         sealed class Problema : Exception { public Problema(string text) : base(text) { } }
 

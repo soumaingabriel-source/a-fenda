@@ -199,6 +199,9 @@ namespace Fenda.EditorTools
             Build(args[i + 1], Array.IndexOf(args, "-dev") >= 0);
         }
 
+        /// <summary>Linha de comando: refaz tudo, com as artes que já existirem, e gera o jogo em Jogo/.</summary>
+        public static void TudoEBuild() { Tudo(); Build(); }
+
         /// <summary>Linha de comando: confere as armas e gera a build de teste.</summary>
         public static void ArmasEBuild() { TesteArmas.Rodar(); BuildTeste(); }
 
@@ -216,6 +219,9 @@ namespace Fenda.EditorTools
                 scenes = new[] { Scene }, locationPathName = file, target = BuildTarget.StandaloneWindows64,
                 options = development ? BuildOptions.Development : BuildOptions.None
             });
+            // Sobra da compilação que a própria Unity avisa para não distribuir.
+            string spare = Path.Combine(Path.GetDirectoryName(file), Path.GetFileNameWithoutExtension(file) + "_BackUpThisFolder_ButDontShipItWithYourGame");
+            if (Directory.Exists(spare)) Directory.Delete(spare, true);
             Debug.Log($"[Fenda] build {report.summary.result}, {report.summary.totalSize / 1048576} MB, {report.summary.totalErrors} erros, {report.summary.totalTime.TotalSeconds:0} s");
             if (report.summary.result != BuildResult.Succeeded && Application.isBatchMode) EditorApplication.Exit(1);
         }

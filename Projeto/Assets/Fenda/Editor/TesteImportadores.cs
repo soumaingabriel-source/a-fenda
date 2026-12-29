@@ -108,10 +108,13 @@ namespace Fenda.EditorTools
             Glb(Path.Combine(folder, "cavaleiro.glb"), "cavaleiro", rig: false, texture: true, scale: 0.6f, turn: 0f, armsDown: 40f, dense: 2);
             Glb(Path.Combine(folder, "esqueleto.glb"), "esqueleto", rig: true, texture: false, scale: 1f, turn: 0f, armsDown: 0f, dense: 0);
             Picture(Path.Combine(folder, "esqueleto", "esqueleto_basecolor.png"), 256, 256, 9);
+            Directory.CreateDirectory(Path.Combine(folder, "brutamontes"));
+            Fbx(Path.Combine(folder, "brutamontes", "Meshy_AI_modelo.fbx"), "brutamontes");
+            Picture(Path.Combine(folder, "brutamontes", "Meshy_texture_base_color.png"), 256, 256, 11);
             File.WriteAllText(Path.Combine(folder, "soldado.glb"), "quebrado");
             string text = Personagens.Importar(folder, false);
-            Check(text.Contains("4 de 8 seus"), "pasta incompleta: 4 entram, 4 seguem provisórios");
-            foreach (string key in new[] { "pistoleiro", "rei", "cavaleiro", "esqueleto" })
+            Check(text.Contains("5 de 8 seus"), "pasta incompleta: 5 entram, 3 seguem provisórios");
+            foreach (string key in new[] { "pistoleiro", "rei", "cavaleiro", "esqueleto", "brutamontes" })
             {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Humanoide.Characters + key + ".prefab");
                 GameObject body = UnityEngine.Object.Instantiate(prefab);
@@ -144,6 +147,64 @@ namespace Fenda.EditorTools
             MeshFilter piece = loose.GetComponentInChildren<MeshFilter>();
             Check(piece != null && piece.sharedMesh.vertexCount > 20 && piece.sharedMesh.bounds.size.y < 0.6f, $"cabeça do Rei separada ({(piece != null ? piece.sharedMesh.bounds.size.ToString() : "nada")})");
             UnityEngine.Object.DestroyImmediate(king);
+        }
+
+        /// <summary>Escreve um .fbx de texto, em centímetros e com ossos, como os que o Meshy exporta.</summary>
+        static void Fbx(string file, string key)
+        {
+            GameObject body = Humanoide.Skeleton(key, out Dictionary<string, Transform> bones);
+            var maker = body.AddComponent<CorpoProvisorio>();
+            maker.Quem = key;
+            typeof(CorpoProvisorio).GetMethod("Awake", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(maker, null);
+            string[] order = Humanoide.Rest.Select(r => r.Bone).ToArray();
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var t = new List<int>(); var owner = new List<int>();
+            foreach (MeshFilter f in body.GetComponentsInChildren<MeshFilter>())
+            {
+                int start = v.Count, bone = Array.IndexOf(order, f.GetComponentsInParent<Transform>(true).First(p => order.Contains(p.name)).name);
+                foreach (Vector3 p in f.sharedMesh.vertices) { v.Add(f.transform.TransformPoint(p)); owner.Add(bone); }
+                foreach (Vector3 p in f.sharedMesh.normals) n.Add(f.transform.TransformDirection(p).normalized);
+                t.AddRange(f.sharedMesh.triangles.Select(i => i + start));
+            }
+            string F(float x) => x.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+            string All(IEnumerable<float> x) { string[] s = x.Select(F).ToArray(); return Block(s); }
+            string Ints(IEnumerable<int> x) => Block(x.Select(i => i.ToString()).ToArray());
+            // O leitor de FBX em texto exige a lista na linha de baixo e linhas curtas.
+            string Block(string[] s)
+            {
+                var b = new StringBuilder($"*{s.Length} {{\n   a: ");
+                for (int i = 0; i < s.Length; i++) { if (i > 0) b.Append(i % 60 == 0 ? ",\n" : ","); b.Append(s[i]); }
+                return b + "\n  }";
+            }
+            Vector3 P(Vector3 p) => new Vector3(-p.x, p.y, p.z) * 100f;
+            string Meshy(string b) => b switch { "Chest" => "Spine01", "Neck" => "neck", _ => b.Replace("UpperArm", "Arm").Replace("LowerArm", "ForeArm").Replace("UpperLeg", "UpLeg").Replace("LowerLeg", "Leg").Replace("Toes", "ToeBase") };
+            var o = new StringBuilder("; FBX 7.4.0 project file\nFBXHeaderExtension: {\n FBXHeaderVersion: 1003\n FBXVersion: 7400\n}\nGlobalSettings: {\n Version: 1000\n Properties70: {\n");
+            foreach ((string name, int value) in new[] { ("UpAxis", 1), ("UpAxisSign", 1), ("FrontAxis", 2), ("FrontAxisSign", 1), ("CoordAxis", 0), ("CoordAxisSign", 1) }) o.Append($"  P: \"{name}\", \"int\", \"Integer\", \"\",{value}\n");
+            o.Append("  P: \"UnitScaleFactor\", \"double\", \"Number\", \"\",1\n }\n}\n");
+            o.Append($"Definitions: {{\n Version: 100\n Count: {5 + order.Length * 3}\n");
+            foreach ((string name, int count) in new[] { ("GlobalSettings", 1), ("Geometry", 1), ("Material", 1), ("Model", 1 + order.Length), ("NodeAttribute", order.Length), ("Deformer", 1 + order.Length) }) o.Append($" ObjectType: \"{name}\" {{\n  Count: {count}\n }}\n");
+            o.Append("}\nObjects: {\n");
+            o.Append($" Geometry: 1000, \"Geometry::Corpo\", \"Mesh\" {{\n  Vertices: {All(v.Select(P).SelectMany(p => new[] { p.x, p.y, p.z }))}\n");
+            var poly = new List<int>();
+            for (int i = 0; i < t.Count; i += 3) { poly.Add(t[i]); poly.Add(t[i + 2]); poly.Add(-t[i + 1] - 1); }
+            o.Append($"  PolygonVertexIndex: {Ints(poly)}\n  GeometryVersion: 124\n");
+            o.Append($"  LayerElementNormal: 0 {{\n   Version: 101\n   Name: \"\"\n   MappingInformationType: \"ByVertice\"\n   ReferenceInformationType: \"Direct\"\n   Normals: {All(n.SelectMany(p => new[] { -p.x, p.y, p.z }))}\n  }}\n");
+            o.Append($"  LayerElementUV: 0 {{\n   Version: 101\n   Name: \"UVMap\"\n   MappingInformationType: \"ByVertice\"\n   ReferenceInformationType: \"Direct\"\n   UV: {All(v.SelectMany(p => new[] { p.x, p.y }))}\n  }}\n");
+            o.Append("  Layer: 0 {\n   Version: 100\n   LayerElement: {\n    Type: \"LayerElementNormal\"\n    TypedIndex: 0\n   }\n   LayerElement: {\n    Type: \"LayerElementUV\"\n    TypedIndex: 0\n   }\n  }\n }\n");
+            o.Append(" Model: 2000, \"Model::Corpo\", \"Mesh\" {\n  Version: 232\n }\n Material: 6000, \"Material::Pele\", \"\" {\n  Version: 102\n  ShadingModel: \"phong\"\n }\n Deformer: 5000, \"Deformer::\", \"Skin\" {\n  Version: 101\n }\n");
+            var links = new StringBuilder(" C: \"OO\",2000,0\n C: \"OO\",1000,2000\n C: \"OO\",6000,2000\n C: \"OO\",5000,1000\n");
+            for (int i = 0; i < order.Length; i++)
+            {
+                int parent = Array.IndexOf(order, Humanoide.Rest[i].Parent);
+                Vector3 world = P(bones[order[i]].position), at = world - (parent >= 0 ? P(bones[order[parent]].position) : Vector3.zero);
+                o.Append($" Model: {3000 + i}, \"Model::{Meshy(order[i])}\", \"LimbNode\" {{\n  Version: 232\n  Properties70: {{\n   P: \"Lcl Translation\", \"Lcl Translation\", \"\", \"A\",{F(at.x)},{F(at.y)},{F(at.z)}\n  }}\n }}\n NodeAttribute: {4000 + i}, \"NodeAttribute::\", \"LimbNode\" {{\n  TypeFlags: \"Skeleton\"\n }}\n");
+                links.Append($" C: \"OO\",{3000 + i},{(parent >= 0 ? 3000 + parent : 0)}\n C: \"OO\",{4000 + i},{3000 + i}\n");
+                int[] mine = Enumerable.Range(0, v.Count).Where(k => owner[k] == i).ToArray();
+                if (mine.Length == 0) continue;
+                o.Append($" Deformer: {5100 + i}, \"SubDeformer::\", \"Cluster\" {{\n  Version: 100\n  Indexes: {Ints(mine)}\n  Weights: {All(mine.Select(_ => 1f))}\n  Transform: {All(new[] { 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, -world.x, -world.y, -world.z, 1f })}\n  TransformLink: {All(new[] { 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, world.x, world.y, world.z, 1f })}\n }}\n");
+                links.Append($" C: \"OO\",{5100 + i},5000\n C: \"OO\",{3000 + i},{5100 + i}\n");
+            }
+            File.WriteAllText(file, o + "}\nConnections: {\n" + links + "}\n");
+            UnityEngine.Object.DestroyImmediate(body);
         }
 
         /// <summary>Escreve um .glb pequeno a partir do boneco provisório.</summary>
