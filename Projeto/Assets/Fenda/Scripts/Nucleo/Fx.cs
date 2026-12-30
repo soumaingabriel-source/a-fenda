@@ -7,7 +7,8 @@ namespace Fenda
     public enum FxKind : byte
     {
         Ricochet, Explosion, Nuke, Shockwave, EnergyShock, Blood, BloodBoom, PoisonBoom, Lightning, Pierce, Rail, Heal, Revive, Spawn, MachineSpawn,
-        Smash, HeadBoom, Mark, Fire, Block, Parry, Missile, Turret, Bomb, Rift, Smoke, Shout, Cacos
+        Smash, HeadBoom, Mark, Fire, Block, Parry, Missile, Turret, Bomb, Rift, Smoke, Shout, Cacos,
+        Laco, Parceiro, TiroFantasma, Espadona, Pirueta, Satelite, Gravidade, Falcao, Raizes
     }
 
     /// <summary>Partículas, rastros, clarões, ondas e avisos no chão. Tudo só visual. Partículas adaptadas do Exile.</summary>
@@ -364,6 +365,7 @@ namespace Fenda
         {
             if (kind is FxKind.Explosion or FxKind.Missile or FxKind.HeadBoom or FxKind.Nuke) Palavra(Explode, a, new Color(1f, 0.75f, 0.2f), 62f);
             else if (kind == FxKind.Smash) Palavra(Pisa, a, new Color(1f, 0.95f, 0.75f), 54f);
+            if (kind >= FxKind.Laco) { Dons.Mostrar(kind, a, b, s); return; }
             switch (kind)
             {
                 case FxKind.Ricochet:

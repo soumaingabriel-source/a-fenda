@@ -7,7 +7,7 @@ namespace Fenda
     public enum Ataque : byte { Tiro, TiroFantasma, Golpe, GolpeForte, Onda, Investida, Fuzil, Trilho, Flecha, Carga, Armadilha, Torretas, Escopeta, Estocada, LancaVoa, LancaCrava, Faca, Chama, Dinamite, Duelo, Segunda, Pancada }
 
     /// <summary>O que pode ficar no chão por um tempo.</summary>
-    public enum Chao : byte { Fogo, Veneno, Cura, Flechas }
+    public enum Chao : byte { Fogo, Veneno, Cura, Flechas, Acido }
 
     public struct Acerto : INetworkSerializable
     {
@@ -113,6 +113,7 @@ namespace Fenda
             if (s_depth > 3) return;
             s_depth++;
             Show(look, at, default, radius);
+            for (int i = 0; i < Mundo.Segredos.Count; i++) if (Mundo.Segredos[i].Parede.SqrDistance(at) < radius * radius * 0.3f) Partida.Atual.ServerRacha(i, 1.5f, Mundo.Segredos[i].Painel);
             foreach (Inimigo e in Perto(at, radius))
             {
                 float fall = Mathf.Lerp(1f, 0.55f, Mathf.Clamp01(Vector3.Distance(e.Centro, at) / (radius + e.Raio)));
@@ -165,8 +166,23 @@ namespace Fenda
             }
         }
 
+        /// <summary>Tiro ou golpe na parede rachada: três bons acertos e ela cai.</summary>
+        static void Rachar(Golpe g)
+        {
+            if (g.Direcao.sqrMagnitude < 0.01f) return;
+            float reach = g.Tipo switch { Ataque.Golpe or Ataque.GolpeForte or Ataque.Investida => 3.4f, Ataque.Estocada => 4.6f, Ataque.Chama or Ataque.Escopeta => 7f, _ => Mathf.Max(3f, Vector3.Distance(g.Origem, g.Fim) + 0.8f) };
+            for (int i = 0; i < Mundo.Segredos.Count; i++)
+            {
+                Bounds wall = Mundo.Segredos[i].Parede;
+                wall.Expand(0.3f);
+                if (!wall.IntersectRay(new Ray(g.Origem, g.Direcao), out float d) || d > reach) continue;
+                Partida.Atual.ServerRacha(i, g.Tipo is Ataque.Fuzil or Ataque.Chama or Ataque.Faca ? 0.5f : 1.05f, g.Origem + g.Direcao.normalized * d);
+            }
+        }
+
         public static void Resolver(Jogador p, Golpe g)
         {
+            if (Mundo.Segredos.Count > 0) Rachar(g);
             g.Acertos ??= System.Array.Empty<Acerto>(); // o host chama direto, sem passar pela rede
             Ficha f = p.Ficha;
             switch (g.Tipo)
@@ -333,6 +349,7 @@ namespace Fenda
         static void Segunda(Jogador p, Ficha f, Golpe g)
         {
             if (f.Segunda < 0) return;
+            if (f.Segunda >= 2) { Dons.Usar(p, f, g); return; }
             float power = f.SegundaForca;
             switch (p.Classe)
             {

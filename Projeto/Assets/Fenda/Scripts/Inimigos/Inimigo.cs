@@ -6,7 +6,7 @@ using UnityEngine.AI;
 
 namespace Fenda
 {
-    public enum Bicho : byte { Esqueleto, Besteiro, Brutamontes, Rei, Robo, Drone, Cao, Guindaste, Barril, Mina, Espectro, Antena, Carcereiro, Compactador, Total }
+    public enum Bicho : byte { Esqueleto, Besteiro, Brutamontes, Rei, Robo, Drone, Cao, Guindaste, Barril, Mina, Espectro, Antena, Carcereiro, Compactador, Saqueador, Bandoleiro, Tatu, Dinamiteiro, Totem, Xerife, Escorpiao, Total }
 
     /// <summary>Parte do corpo que recebe golpe. As fracas valem mais.</summary>
     public sealed class Alvo : MonoBehaviour
@@ -44,7 +44,14 @@ namespace Fenda
             new Info("Espectro", "espectro", 95f, 3.6f, 0.45f, 2.1f, 11f),
             new Info("Antena", "antena", 90f, 3.4f, 0.45f, 2.4f, 9f),
             new Info("O Carcereiro", "carcereiro", 1300f, 3.9f, 0.9f, 3f, 26f),
-            new Info("O Compactador", "compactador", 1500f, 3.2f, 1.5f, 2.8f, 22f)
+            new Info("O Compactador", "compactador", 1500f, 3.2f, 1.5f, 2.8f, 22f),
+            new Info("Saqueador", "saqueador", 105f, 5.9f, 0.45f, 1.85f, 12f),
+            new Info("Bandoleiro", "bandoleiro", 80f, 4.6f, 0.4f, 1.8f, 9f),
+            new Info("Tatu de sucata", "tatu", 230f, 5.2f, 0.75f, 1.4f, 18f),
+            new Info("Galinha-bomba", "galinha", 42f, 8.4f, 0.45f, 1.1f, 23f),
+            new Info("Totem", "totem", 110f, 3.4f, 0.45f, 2.3f, 9f),
+            new Info("Xerife de Lata", "xerife", 1500f, 4.4f, 0.85f, 2.9f, 19f),
+            new Info("O Escorpião", "escorpiao", 8600f, 3.6f, 2.2f, 3.2f, 24f)
         };
 
         public static readonly List<Inimigo> Todos = new List<Inimigo>();
@@ -56,19 +63,19 @@ namespace Fenda
         Bicho _kind;
         Elite _elite;
         public Elite Elite => _elite;
-        public bool MiniChefe => _kind is Bicho.Carcereiro or Bicho.Compactador;
+        public bool MiniChefe => _kind is Bicho.Carcereiro or Bicho.Compactador or Bicho.Xerife;
         /// <summary>Chefe ou minichefe: tem barra própria e não morre de truque.</summary>
         public bool Grande => Chefe || MiniChefe;
         /// <summary>Corre até você e explode.</summary>
-        public bool Bomba => _kind is Bicho.Barril or Bicho.Mina;
-        public bool Suporte => _kind is Bicho.Espectro or Bicho.Antena;
+        public bool Bomba => _kind is Bicho.Barril or Bicho.Mina or Bicho.Dinamiteiro;
+        public bool Suporte => _kind is Bicho.Espectro or Bicho.Antena or Bicho.Totem;
         public float Escala => _elite == Elite.Gigante ? 1.4f : 1f;
         public string NomeInteiro => _elite == Elite.Nenhum ? Dados.Nome : Dados.Nome + " " + Elites.Nome[(int)_elite];
 
         public readonly List<Alvo> Zonas = new List<Alvo>();
         public Bicho Kind => _kind;
         public Info Dados => Tabela[(int)_kind];
-        public bool Chefe => _kind == Bicho.Rei || _kind == Bicho.Guindaste;
+        public bool Chefe => _kind is Bicho.Rei or Bicho.Guindaste or Bicho.Escorpiao;
         public float MaxHp => _maxHp;
         public float Raio => Dados.Radius * Escala;
         public bool Vivo => IsSpawned && !_dying && Hp.Value > 0f;
@@ -172,6 +179,8 @@ namespace Fenda
 
         public void Mover(Vector3 to) { Agent.Warp(to); Nasceu = Time.time; }
 
+        /// <summary>Até quando está tonto, para quem tem barriga mole nessa hora.</summary>
+        public float TontoAte => _stunUntil;
         public bool Parado => Time.time < _stunUntil || !Chefe && Time.time < _trapUntil;
 
         void ServerStep(float dt)
@@ -211,12 +220,13 @@ namespace Fenda
 
         // ---------- elites e suporte ----------
 
-        float _shieldUntil, _nextShock;
+        float _shieldUntil, _nextShock, _hasteUntil;
         public bool Protegido => Time.time < _shieldUntil;
         /// <summary>Quanto mais rápido ele anda e ataca: elite veloz e sala em frenesi.</summary>
-        public float Ritmo => (_elite == Elite.Veloz ? 1.45f : 1f) * (Partida.Atual.Evento.Value == Evento.Frenesi && !Grande ? 1.3f : 1f);
+        public float Ritmo => Partida.Atual.PressaGeral * (_elite == Elite.Veloz ? 1.45f : 1f) * (Time.time < _hasteUntil ? 1.25f : 1f) * (Partida.Atual.Evento.Value == Evento.Frenesi && !Grande ? 1.3f : 1f);
 
         public void Proteger(float seconds) => _shieldUntil = Mathf.Max(_shieldUntil, Time.time + seconds);
+        public void Apressar(float seconds) => _hasteUntil = Time.time + seconds;
         public void Curar(float amount) { if (Vivo) Hp.Value = Mathf.Min(_maxHp, Hp.Value + amount); }
 
         /// <summary>Acertou um jogador: o vampiro se cura.</summary>
@@ -263,7 +273,7 @@ namespace Fenda
         public void Stun(float seconds)
         {
             if (Chefe) return; // chefe não fica tonto
-            if (_kind == Bicho.Brutamontes || _elite == Elite.Gigante) seconds *= 0.5f;
+            if (_kind is Bicho.Brutamontes || _elite == Elite.Gigante) seconds *= 0.5f;
             if (MiniChefe) seconds *= 0.25f;
             _stunUntil = Mathf.Max(_stunUntil, Time.time + seconds);
             Cerebro?.Interromper();
@@ -274,6 +284,19 @@ namespace Fenda
             if (Chefe) return;
             push.y = 0f;
             _push = Vector3.ClampMagnitude(_push + push * (MiniChefe ? 0.12f : _kind == Bicho.Brutamontes || _elite == Elite.Gigante ? 0.35f : 1f), 16f);
+        }
+
+        float _folego = 1f, _folegoAt;
+
+        /// <summary>Chefe não derrete: o que passa do ritmo que ele aguenta (em fração da vida por segundo) entra só em parte.</summary>
+        float Aguenta(float amount)
+        {
+            float rate = Chefe ? 0.016f : 0.04f, room = Chefe ? 0.06f : 0.14f;
+            _folego = Mathf.Min(room, _folego + (Time.time - _folegoAt) * rate);
+            _folegoAt = Time.time;
+            float full = Mathf.Min(amount, _folego * _maxHp);
+            _folego -= full / _maxHp;
+            return full + (amount - full) * 0.15f;
         }
 
         public void Damage(float amount, Jogador by, Vector3 point, Vector3 direction, bool crit, bool weak)
@@ -289,8 +312,17 @@ namespace Fenda
             }
             else if (_kind == Bicho.Guindaste) amount *= weak ? 1.15f : 0.5f;
             else if (_kind == Bicho.Compactador) amount *= weak ? 1.6f : 0.7f;
+            else if (_kind == Bicho.Escorpiao) amount *= Cerebro is Escorpiao { Enterrado: true } ? 0.1f : weak ? 1.2f : 0.55f;
+            else if (_kind == Bicho.Tatu && Cerebro is Tatu shell)
+            {
+                float open = shell.Casca;
+                amount *= open;
+                if (open > 1f) weak = true;
+                else if (open < 0.5f) { weak = false; Partida.Atual.FxRpc(FxKind.Block, point, -direction, 1f); }
+            }
             if (_elite == Elite.Blindado) amount *= 0.6f;
             if (Protegido && !Suporte) amount *= 0.35f;
+            if ((Chefe || MiniChefe) && by != null) amount = Aguenta(amount);
             float before = Hp.Value;
             float left = before - amount;
             if (by != null) by.DanoTotal.Value += Mathf.Min(before, amount);

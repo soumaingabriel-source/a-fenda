@@ -2,11 +2,23 @@
 # Edite à vontade: uma fala por linha, no formato   evento | fala
 # Várias linhas com o mesmo evento = o jogo sorteia uma delas.
 # Eventos: ver esqueleto, ver besteiro, ver brutamontes, ver robo, ver drone, ver cao, ver barril, ver mina, ver espectro, ver antena, ver carcereiro, ver compactador,
-#          mundo 1, mundo 2, chefe rei, chefe guindaste, cair, levantar, nivel4,
+#          ver saqueador, ver bandoleiro, ver tatu, ver galinha, ver totem, ver xerife,
+#          mundo 1, mundo 2, mundo 3, chefe rei, chefe guindaste, chefe escorpiao, cair, levantar, nivel4,
 #          com pistoleiro, com cavaleiro, com soldado, com cacadora  (papo na sala de espera)
 # Na build este arquivo fica em "A Fenda_Data/StreamingAssets/falas.txt".
 
 [pistoleiro]
+ver saqueador | Machado em briga de tiro. Esse aí não leu o convite.
+ver bandoleiro | Esse eu conheço. Me deve um cavalo.
+ver bandoleiro | Poncho bonito. Vai ficar cheio de furo.
+ver tatu | Lá em casa a gente comia isso com farofa.
+ver galinha | Armaram a galinha. Agora ficou sério.
+ver galinha | Hoje tem canja, e eu não vou querer.
+ver totem | Três caras feias pelo preço de uma.
+ver xerife | De novo você? Eu já paguei essa fiança!
+mundo 3 | Finalmente um lugar que cheira a casa.
+mundo 3 | Só falta a música de assobio. ...Tá, não falta mais.
+chefe escorpiao | Bota nenhuma do mundo mata esse aí.
 ver barril | Um barril com pernas. E eu achando que tinha parado de beber.
 ver barril | Se correr atrás de mim, morre no caminho.
 ver mina | Essa bola tá vindo pra cá sozinha?
@@ -41,6 +53,16 @@ com cacadora | Arco e flecha? Você veio de ônibus de excursão?
 com cacadora | Se acertar meu chapéu, a gente conversa sério.
 
 [cavaleiro]
+ver saqueador | Bárbaros! Graças a Deus, inimigo normal!
+ver bandoleiro | Esconder a cara é coisa de covarde. A minha é elmo, é diferente.
+ver tatu | Escudo redondo que anda sozinho. Quero um.
+ver galinha | O jantar está nos atacando!
+ver galinha | A galinha está com o pavio aceso. Repito, a GALINHA.
+ver totem | Ídolo pagão! Derrubem antes que ele cante!
+ver xerife | Estrela no peito, e eu achando que era cavaleiro também.
+mundo 3 | Uma cruzada! Sabia que um dia ia acabar em deserto.
+mundo 3 | Estou cozinhando dentro disso aqui. Literalmente.
+chefe escorpiao | Matei um dragão uma vez. Esse é só um dragão mais baixo.
 ver barril | O vinho se rebelou!
 ver barril | Eu avisei pra não deixarem a adega aberta.
 ver mina | Que ouriço de ferro é esse?
@@ -75,6 +97,16 @@ com cacadora | Fique atrás do escudo. E cuidado com as minhas costas.
 com cacadora | Senhora, essa flecha está apontada pra mim.
 
 [soldado]
+ver saqueador | Contato! Hostil com machado e corte de cabelo duvidoso!
+ver bandoleiro | Atirador! Rajada de três, esperem a pausa!
+ver tatu | Alvo rolando! Deixa bater na parede e atira na barriga!
+ver galinha | Galinha-bomba às doze horas. Eu não acredito que falei isso.
+ver galinha | Fogo na galinha! FOGO NA GALINHA!
+ver totem | Derruba o totem que o resto desacelera.
+ver xerife | Autoridade local hostil. Pedido de reforço negado.
+mundo 3 | Deserto de novo. Eu pedi praia no formulário.
+mundo 3 | Bebam água. Isso é uma ordem.
+chefe escorpiao | Isso não é escorpião, é um tanque com ferrão!
 ver barril | Contato! É... um barril?
 ver barril | Artefato explosivo correndo. Repito: correndo.
 ver mina | Mina móvel. Quem foi o gênio?
@@ -109,6 +141,16 @@ com cacadora | Silenciosa. Gostei. Fica na frente.
 com cacadora | Essa armadilha aí tá marcada no mapa, né? Né?
 
 [cacadora]
+ver saqueador | Barulho demais para quem vive de emboscada.
+ver bandoleiro | Chapéu largo, alvo fácil.
+ver tatu | Agora sim, isso é tatu. Espera ele cansar.
+ver galinha | Caça pequena não devia fazer tique-taque.
+ver galinha | Não corre atrás dela. Ela vem. Infelizmente.
+ver totem | Cortaram uma árvore boa pra fazer isso.
+ver xerife | O bigode dele é parafusado. Quem faz isso?
+mundo 3 | Rastro bom, areia não mente.
+mundo 3 | Até o cacto está me olhando torto.
+chefe escorpiao | Esse eu caço pelo ferrão. Olhem o chão!
 ver barril | Presa que corre na minha direção. Que gentileza.
 ver barril | Esse bicho não tem nem cabeça pra eu acertar.
 ver mina | Tatu-bola não tem espinho. Isso não é tatu-bola.

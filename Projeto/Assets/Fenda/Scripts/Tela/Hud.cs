@@ -263,7 +263,7 @@ namespace Fenda
         static void Score(Jogador me, Partida match)
         {
             if (me.Classe == Classe.Nenhuma) return;
-            float x = Ui.W - 330f, y = 112f;
+            float x = Ui.W - 330f, y = 160f;
             int combo = me.Combo.Value;
             float left = 1f - (Time.time - me.ComboDesde) / Pontuacao.ComboSegundos;
             bool hot = combo > 1 && left > 0f;
@@ -402,7 +402,7 @@ namespace Fenda
             var bar = new Rect(x, 64f, w, 20f);
             Ui.Fill(new Rect(bar.x - 3f, bar.y - 3f, bar.width + 6f, bar.height + 6f), new Color(0f, 0f, 0f, 0.7f), 5f);
             Ui.Fill(new Rect(bar.x, bar.y, bar.width * Mathf.Clamp01(s_bossLag), bar.height), new Color(1f, 0.9f, 0.7f, 0.7f), 3f);
-            Ui.Fill(new Rect(bar.x, bar.y, bar.width * Mathf.Clamp01(hp), bar.height), e.Tem(Mal.Furia) ? new Color(1f, 0.15f, 0.3f) : e.Kind == Bicho.Rei ? new Color(0.7f, 0.3f, 1f) : new Color(1f, 0.55f, 0.15f), 3f);
+            Ui.Fill(new Rect(bar.x, bar.y, bar.width * Mathf.Clamp01(hp), bar.height), e.Tem(Mal.Furia) ? new Color(1f, 0.15f, 0.3f) : e.Kind == Bicho.Rei ? new Color(0.7f, 0.3f, 1f) : e.Kind == Bicho.Escorpiao ? new Color(0.65f, 0.95f, 0.15f) : new Color(1f, 0.55f, 0.15f), 3f);
             Ui.Fill(new Rect(bar.center.x - 1f, bar.y, 2f, bar.height), new Color(0f, 0f, 0f, 0.6f));
         }
 
@@ -412,9 +412,18 @@ namespace Fenda
             float x = Ui.W - 330f;
             if (match.Correndo)
             {
-                Ui.Fill(new Rect(x, 30f, 294f, phase == Fase.Luta ? 74f : 40f), new Color(0.03f, 0.03f, 0.05f, 0.55f), 6f);
-                string room = match.Sala.Value < 0 ? "entrada" : match.Sala.Value >= Mundo.SalasPorMundo ? "chefe" : $"sala {match.Sala.Value + 1} de {Mundo.SalasPorMundo}";
+                Ui.Fill(new Rect(x, 30f, 294f, 74f), new Color(0.03f, 0.03f, 0.05f, 0.55f), 6f);
+                string room = match.Sala.Value < 0 ? "entrada" : match.Beco.Value >= 0 ? "emboscada" : match.Sala.Value >= Mundo.SalasPorMundo ? "chefe" : $"sala {match.Sala.Value + 1} de {Mundo.SalasPorMundo}";
                 Ui.Text(new Rect(x + 14f, 32f, 266f, 36f), (match.Fundo.Value > 0 ? $"Fundo {match.Fundo.Value}  ·  " : "") + $"Mundo {Mathf.Max(1, Mundo.Qual)}  ·  {room}", match.Fundo.Value > 0 ? 16f : 19f, match.Perigo.Value > 0 ? Perigos.Cor[match.Perigo.Value] : Ui.Dim, TextAnchor.MiddleRight);
+                // A raiva da Fenda: só sobe.
+                float angry = match.Raiva.Value; const float top = 110f;
+                int level = Ameaca.Nivel(angry);
+                Color heat = Ameaca.Cor[level];
+                float beat = level >= 4 ? 0.75f + 0.25f * Mathf.Sin(Time.time * (3f + level)) : 1f;
+                Ui.Fill(new Rect(x, top, 294f, 44f), new Color(0.03f, 0.03f, 0.05f, 0.55f), 6f);
+                Ui.Text(new Rect(x + 14f, top + 1f, 266f, 26f), Ameaca.Nome[level].ToUpper(), 17f, new Color(heat.r, heat.g, heat.b, beat), TextAnchor.MiddleRight, true, true);
+                Ui.Text(new Rect(x + 14f, top + 1f, 120f, 26f), "Ameaça", 15f, Ui.Dim, TextAnchor.MiddleLeft);
+                Ui.Bar(new Rect(x + 14f, top + 29f, 266f, 8f), Ameaca.Falta(angry), heat);
                 if (phase == Fase.Luta) Ui.Text(new Rect(x - 86f, 64f, 366f, 36f), $"Inimigos: {match.Restantes.Value}" + (match.Ondas.Value > 0 ? $"   onda {match.Onda.Value}/{match.Ondas.Value}" : ""), 21f, Color.white, TextAnchor.MiddleRight, true);
             }
         }
@@ -456,10 +465,27 @@ namespace Fenda
             if (match.Fase.Value == Fase.Caminho && match.Sala.Value >= 0 && match.Sala.Value < Mundo.Salas.Count)
             {
                 Sala room = Mundo.Salas[match.Sala.Value];
-                bool inside = room.Dentro(me.transform.position, 2.4f);
+                Vector3 here = me.transform.position;
+                bool inside = room.Dentro(here, 2.4f) || room.Outra != null && room.Outra.Dentro(here, 2.4f);
                 if (inside && Jogador.Todos.Count > 1) Line("Esperando o resto do grupo entrar...", Ui.Dim, 22f);
-                else if (!inside && Screen2(new Vector3(0f, 2.4f, room.Z0), out Vector2 at)) Ui.Text(new Rect(at.x - 100f, at.y - 20f, 200f, 40f), "▼", 40f, new Color(0.4f, 1f, 0.55f, 0.85f), TextAnchor.MiddleCenter, true, true);
+                else if (!inside && room.Outra != null && here.z > room.Z0 - 16f) { Caminho(room, here); Caminho(room.Outra, here); }
+                else if (!inside && Screen2(room.Outra != null ? new Vector3(0f, 2.4f, room.Z0 - 13f) : room.Porta + Vector3.up * 2.4f, out Vector2 at)) Ui.Text(new Rect(at.x - 100f, at.y - 20f, 200f, 40f), "▼", 40f, new Color(0.4f, 1f, 0.55f, 0.85f), TextAnchor.MiddleCenter, true, true);
+                int dead = match.BecoLivre;
+                if (dead >= 0)
+                {
+                    Sala trap = Mundo.Becos[dead];
+                    Color gold = Rotas.CorDoPremio[(int)trap.Premio];
+                    if (trap.Dentro(here, 0f)) Line("A porta fecha quando todo mundo entrar. Tem dono aqui.", gold, 22f);
+                    else if (Vector3.Distance(here, trap.Porta) < 26f && Screen2(trap.Porta + Vector3.up * 3f, out Vector2 door))
+                    {
+                        Ui.Text(new Rect(door.x - 300f, door.y - 34f, 600f, 30f), trap.Nome.ToUpper(), 22f, gold, TextAnchor.MiddleCenter, true, true);
+                        Ui.Text(new Rect(door.x - 300f, door.y - 6f, 600f, 26f), $"Emboscada. Paga {Rotas.Paga[(int)trap.Premio]}.", 18f, Color.white, TextAnchor.MiddleCenter, false, true);
+                    }
+                }
             }
+            if (match.Fase.Value == Fase.Caminho)
+                for (int i = 0; i < Mundo.Segredos.Count; i++)
+                    if ((match.Abertos.Value & 1 << 8 + i) == 0 && Vector3.Distance(me.Peito, Mundo.Segredos[i].Painel) < 2.4f) Line($"A parede está rachada. Bata nela, ou segure {Entrada.Nome(Acao.Usar)} para empurrar", new Color(0.8f, 0.6f, 1f), 22f);
             if (match.Fase.Value == Fase.Recompensa && !me.Escolhendo.Value && Jogador.Todos.Exists(p => p.Escolhendo.Value)) Line("Falta escolher: " + string.Join(", ", Jogador.Todos.FindAll(p => p.Escolhendo.Value).ConvertAll(p => p.Nome)), Ui.Dim, 22f);
             // Pegou uma arma nova: explica como usar por alguns segundos.
             bool gun = me.Classe != Classe.Nenhuma && me.Ficha.ArmaNova;
@@ -467,6 +493,16 @@ namespace Fenda
             s_hadGun = gun;
             if (gun && Time.time - s_newGun < 9f && match.Correndo) Line(Dados.DicaDe(me.Classe, me.Ficha.Path), Color.white, 22f);
             if (match.Fase.Value == Fase.Conversa) { Line("A Fenda vai abrir...", new Color(0.8f, 0.6f, 1f), 30f); if (me.Classe != Classe.Nenhuma) Line(Dados.DicaDe(me.Classe, -1), Color.white, 22f); }
+        }
+
+        /// <summary>O letreiro de um lado da bifurcação.</summary>
+        static void Caminho(Sala room, Vector3 from)
+        {
+            if (!Screen2(room.Porta + Vector3.up * 3.2f, out Vector2 at)) return;
+            Color c = Rotas.Cor[(int)room.Rota];
+            Ui.Text(new Rect(at.x - 260f, at.y - 40f, 520f, 40f), Rotas.Nome[(int)room.Rota], 32f, c, TextAnchor.MiddleCenter, true, true);
+            Ui.Text(new Rect(at.x - 260f, at.y - 2f, 520f, 28f), Rotas.Texto[(int)room.Rota], 18f, Color.white, TextAnchor.MiddleCenter, false, true);
+            Ui.Text(new Rect(at.x - 100f, at.y + 24f, 200f, 34f), "▼", 30f, c, TextAnchor.MiddleCenter, true, true);
         }
 
         static void Bubbles(Jogador me)

@@ -6,3 +6,6 @@ esqueleto=provisorio
 besteiro=provisorio
 brutamontes=provisorio
 rei=provisorio
+saqueador=provisorio
+bandoleiro=provisorio
+xerife=provisorio

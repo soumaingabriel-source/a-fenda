@@ -107,6 +107,37 @@ namespace Fenda
                     Kit.Tube(b["Head"], new Vector3(0f, 0.25f, 0f), 0.13f, 0.08f, gold, default, 1.05f); for (int i = 0; i < 6; i++) Kit.Tube(b["Head"], Quaternion.Euler(0f, i * 60f, 0f) * new Vector3(0f, 0f, 0.12f) + Vector3.up * 0.33f, 0.025f, 0.1f, gold, default, 0.05f, 4);
                     break;
                 }
+                case "saqueador":
+                {
+                    Material rust = Mats.Var("ermo_lata", Color.white, 1.4f), tan = Mats.Flat(new Color(0.78f, 0.5f, 0.36f));
+                    Body(leather, tan, leather, Mats.Flat(new Color(0.3f, 0.26f, 0.24f)), leather, tan, 1.12f);
+                    Kit.Box(b["Head"], new Vector3(0f, 0.05f, 0.1f), new Vector3(0.2f, 0.13f, 0.1f), rust); for (int i = -1; i <= 1; i++) Kit.Box(b["Head"], new Vector3(i * 0.05f, 0.05f, 0.155f), new Vector3(0.015f, 0.09f, 0.01f), black);
+                    for (int i = 0; i < 6; i++) Kit.Tube(b["Head"], new Vector3(0f, 0.25f - Mathf.Abs(i - 2f) * 0.02f, 0.1f - i * 0.05f), 0.025f, 0.2f, Mats.Flat(new Color(0.95f, 0.25f, 0.1f)), new Vector3(-10f - i * 9f, 0f, 0f), 0.2f, 5);
+                    Kit.Ball(b["RightUpperArm"], new Vector3(0.02f, 0.05f, 0f), new Vector3(0.28f, 0.22f, 0.28f), Mats.Flat(new Color(0.06f, 0.055f, 0.06f))); for (int i = 0; i < 3; i++) Kit.Tube(b["RightUpperArm"], new Vector3(0.02f + i * 0.05f, 0.18f, 0f), 0.025f, 0.12f, iron, new Vector3(0f, 0f, -20f * i), 0.05f, 5);
+                    Kit.Box(b["Chest"], new Vector3(0f, 0.08f, 0.14f), new Vector3(0.05f, 0.44f, 0.03f), rust, new Vector3(0f, 0f, 34f)); Eyes(Mats.Glow(new Color(1f, 0.85f, 0.4f), 2f), 0.045f);
+                    break;
+                }
+                case "bandoleiro":
+                {
+                    Material poncho = Cloth(new Color(0.72f, 0.3f, 0.2f)), stripe = Cloth(new Color(0.95f, 0.8f, 0.45f)), straw = Mats.Flat(new Color(0.88f, 0.72f, 0.42f)), tan = Mats.Flat(new Color(0.68f, 0.44f, 0.32f));
+                    Body(poncho, Cloth(new Color(0.8f, 0.76f, 0.66f)), tan, Mats.Flat(new Color(0.36f, 0.28f, 0.22f)), leather, tan, 0.98f);
+                    Kit.Tube(b["Chest"], new Vector3(0f, -0.02f, 0f), 0.36f, 0.5f, poncho, default, 0.42f, 10); Kit.Tube(b["Chest"], new Vector3(0f, -0.16f, 0f), 0.345f, 0.06f, stripe, default, 0.92f, 10); Kit.Tube(b["Chest"], new Vector3(0f, -0.03f, 0f), 0.285f, 0.05f, stripe, default, 0.92f, 10);
+                    Kit.Tube(b["Head"], new Vector3(0f, 0.2f, 0f), 0.36f, 0.03f, straw, default, 1f, 16); Kit.Tube(b["Head"], new Vector3(0f, 0.3f, 0f), 0.13f, 0.2f, straw, default, 0.6f, 12); Kit.Ring(b["Head"], new Vector3(0f, 0.215f, 0f), 0.36f, poncho, 0.1f);
+                    Kit.Tube(b["Head"], new Vector3(0f, 0.035f, 0.03f), 0.12f, 0.12f, Cloth(new Color(0.15f, 0.15f, 0.2f)), new Vector3(180f, 0f, 0f), 0.6f, 8); Eyes(Mats.Glow(new Color(1f, 0.3f, 0.15f), 3f), 0.04f);
+                    break;
+                }
+                case "xerife":
+                {
+                    Material tin = Mats.Var("ermo_lata", new Color(0.8f, 0.9f, 0.95f), 1.4f), gold = Mats.Var("arma_metal", new Color(1.3f, 0.92f, 0.35f), 2f, 0.2f), coat = Cloth(new Color(0.3f, 0.2f, 0.16f)), hot = Mats.Glow(new Color(1f, 0.5f, 0.1f), 4f);
+                    Body(coat, coat, tin, tin, leather, tin, 1.2f);
+                    Kit.Box(b["Head"], new Vector3(0f, 0.11f, 0.02f), new Vector3(0.25f, 0.27f, 0.25f), tin); Kit.Box(b["Head"], new Vector3(0f, 0.14f, 0.15f), new Vector3(0.19f, 0.05f, 0.02f), hot);
+                    foreach (int s in new[] { -1, 1 }) Kit.Tube(b["Head"], new Vector3(s * 0.065f, 0.045f, 0.155f), 0.03f, 0.14f, gold, new Vector3(0f, 0f, s * 70f), 0.2f, 6);
+                    Kit.Tube(b["Head"], new Vector3(0f, 0.25f, 0f), 0.3f, 0.03f, leather, default, 1f, 16); Kit.Tube(b["Head"], new Vector3(0f, 0.34f, 0f), 0.15f, 0.18f, leather, default, 0.85f, 12);
+                    for (int i = 0; i < 5; i++) Kit.Blade(b["Chest"], new Vector3(-0.12f, 0.17f, 0.17f), 0.05f, 0.03f, 0.1f, gold, Quaternion.LookRotation(Quaternion.Euler(0f, 0f, i * 72f) * Vector3.up, Vector3.forward).eulerAngles);
+                    Kit.Box(b["Chest"], new Vector3(0f, -0.32f, -0.16f), new Vector3(0.44f, 0.8f, 0.04f), coat, new Vector3(8f, 0f, 0f)); Kit.Box(b["Hips"], new Vector3(0f, 0.09f, 0f), new Vector3(0.42f, 0.08f, 0.3f), leather); Kit.Box(b["Hips"], new Vector3(0f, 0.09f, 0.16f), new Vector3(0.1f, 0.09f, 0.03f), gold);
+                    Kit.Ball(b["Chest"], new Vector3(0f, 0.06f, 0.14f), 0.12f, hot);
+                    break;
+                }
                 default:
                     Body(Mats.Flat(new Color(0.55f, 0.56f, 0.64f)), Mats.Flat(new Color(0.42f, 0.42f, 0.5f)), flesh, Mats.Flat(new Color(0.25f, 0.25f, 0.32f)), black, flesh, 1f);
                     Eyes(black); Kit.Box(b["Chest"], new Vector3(0f, 0.1f, 0.13f), new Vector3(0.12f, 0.12f, 0.02f), Mats.Glow(new Color(0.65f, 0.35f, 1f), 3f));

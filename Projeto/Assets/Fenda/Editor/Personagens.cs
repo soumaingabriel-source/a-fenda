@@ -17,7 +17,7 @@ namespace Fenda.EditorTools
         public static string Originals => Path.GetFullPath(Path.Combine(Application.dataPath, "../../modelos_originais"));
         const string Work = "Assets/Fenda/Personagens/", Register = Work + "origens.txt";
         const int MaxTriangles = 28000;
-        static readonly string[] Ours = { "pistoleiro", "cavaleiro", "soldado", "cacadora", "esqueleto", "besteiro", "brutamontes", "rei" };
+        static readonly string[] Ours = { "pistoleiro", "cavaleiro", "soldado", "cacadora", "esqueleto", "besteiro", "brutamontes", "rei", "saqueador", "bandoleiro", "xerife" };
 
         [MenuItem("Fenda/Importar personagens")]
         public static void Importar() => Importar(Originals, false);

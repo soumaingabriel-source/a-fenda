@@ -11,7 +11,7 @@ namespace Fenda
         CaminhoA, CaminhoB, CaminhoC, ForcaDoCaminho, AlcanceDoCaminho,
         Vida, Velocidade, Recarga, Critico, CriticoForte, Dano, Vampiro, Esquiva,
         DuplaMarca, DuplaArmadilha, DuplaFogo,
-        ArmaNova, SegundaA, SegundaB, Estouro, Couro, Desespero, Faisca,
+        ArmaNova, SegundaA, SegundaB, SegundaC, SegundaD, Estouro, Couro, Desespero, Faisca,
         // Relíquias: só uma de cada, e cada uma muda uma regra.
         Brasa, Eco, Coracao, BolaDeNeve, Espelho, DedoLeve, Termico, Impressao, Guilhotina, Asas, Sola, Sobra, Dado, Colecionador, Pacto, ParaRaios, Adrenalina, Total
     }
@@ -45,7 +45,7 @@ namespace Fenda
         public static readonly string[] Texto =
         {
             "", "Pule alto. Desça com tudo.", "Alguém esqueceu de pagar a luz.", "Olhe para o chão, corra do vermelho.",
-            "Eles vêm correndo e largam o dobro de cacos.", "Todo mundo causa e leva 50% mais dano.", "Os dois mundos se misturaram."
+            "Eles vêm correndo e largam o dobro de cacos.", "Todo mundo causa e leva 50% mais dano.", "Os mundos se misturaram. Ninguém pediu isso."
         };
         public static readonly Color[] Cor = { Color.white, new Color(0.6f, 0.7f, 1f), new Color(0.6f, 0.45f, 0.9f), new Color(1f, 0.5f, 0.2f), new Color(1f, 0.25f, 0.3f), new Color(0.6f, 0.95f, 1f), new Color(0.8f, 0.45f, 1f) };
     }
@@ -65,19 +65,20 @@ namespace Fenda
         static readonly string[] ArmaNova = { "Escopeta", "Lança e escudo", "Lança-chamas", "Facas" };
         public static string ArmaDe(Classe c, int path) => path == CaminhoDaArma ? ArmaNova[(int)c] : Arma[(int)c];
 
-        // Habilidade secundária (tecla F): duas por classe, o jogador leva uma.
+        // Habilidade secundária (tecla F): quatro por classe, o jogador leva uma.
         public static readonly string[,] Segunda =
         {
-            { "Dinamite", "Olho do duelo" }, { "Salto esmagador", "Grito de guerra" }, { "Ataque aéreo", "Kit médico" }, { "Chuva de flechas", "Bomba de fumaça" }
+            { "Dinamite", "Olho do duelo", "Laço", "Velho parceiro" }, { "Salto esmagador", "Grito de guerra", "Espadona", "Pirueta" },
+            { "Ataque aéreo", "Kit médico", "Satélite", "Buraco negro" }, { "Chuva de flechas", "Bomba de fumaça", "Falcão", "Raízes" }
         };
         static readonly string[,] TextoDaSegunda =
         {
-            { "arremessa uma dinamite que deixa tudo pegando fogo.", "acerta um tiro certeiro em cada inimigo que estiver na sua frente." },
-            { "pula alto e esmaga quem estiver onde você cair.", "atordoa os inimigos em volta e cura o grupo." },
-            { "chama seis mísseis no lugar que você está olhando.", "deixa no chão um círculo que cura todo mundo." },
-            { "faz chover flecha no lugar que você está olhando.", "atordoa quem está perto e ninguém te acerta por 2 segundos." }
+            { "arremessa uma dinamite que deixa tudo pegando fogo.", "acerta um tiro certeiro em cada inimigo que estiver na sua frente.", "laça quem estiver na sua frente e arrasta para perto, tonto.", "chama o fantasma de um pistoleiro, que atira por 8 segundos." },
+            { "pula alto e esmaga quem estiver onde você cair.", "atordoa os inimigos em volta e cura o grupo.", "derruba do céu uma espada gigante que fica dando choque.", "roda com a arma aberta por quase 3 segundos. Dá para andar." },
+            { "chama seis mísseis no lugar que você está olhando.", "deixa no chão um círculo que cura todo mundo.", "um raio desce do céu e persegue os inimigos.", "puxa todo mundo para um ponto e depois explode." },
+            { "faz chover flecha no lugar que você está olhando.", "atordoa quem está perto e ninguém te acerta por 2 segundos.", "um falcão ataca 9 vezes e deixa os inimigos marcados.", "raízes prendem e envenenam uma área grande." }
         };
-        public static readonly float[,] RecargaDaSegunda = { { 13f, 16f }, { 10f, 17f }, { 17f, 22f }, { 15f, 15f } };
+        public static readonly float[,] RecargaDaSegunda = { { 13f, 16f, 14f, 20f }, { 10f, 17f, 17f, 14f }, { 17f, 22f, 19f, 17f }, { 15f, 15f, 16f, 17f } };
         public static readonly string[] Habilidade = { "Rajada", "Investida", "Carga explosiva", "Armadilha" };
         public static readonly string[] Dica =
         {
@@ -145,6 +146,7 @@ namespace Fenda
         /// <summary>De qual caminho é a carta, ou -1.</summary>
         public static int CaminhoDe(Melhoria m) => m <= Melhoria.CaminhoC ? (int)m : m == Melhoria.ArmaNova ? CaminhoDaArma : -1;
         public static Melhoria CartaDoCaminho(int path) => path == CaminhoDaArma ? Melhoria.ArmaNova : (Melhoria)path;
+        public static bool EhSegunda(Melhoria m) => m >= Melhoria.SegundaA && m <= Melhoria.SegundaD;
         public static bool EhDupla(Melhoria m) => m is Melhoria.DuplaMarca or Melhoria.DuplaArmadilha or Melhoria.DuplaFogo;
         public static readonly Melhoria[] Gerais =
         {
@@ -196,30 +198,30 @@ namespace Fenda
                 int next = path == mine ? level + 1 : 1;
                 return new Carta { Titulo = Caminho[c, mine], Texto = TextoDoNivel(classe, mine, next), Selo = next >= 4 ? "NÍVEL MÁXIMO" : (mine == CaminhoDaArma ? "ARMA NOVA · NÍVEL " : "CAMINHO · NÍVEL ") + next, Cor = Cor[c] };
             }
-            if (m is Melhoria.SegundaA or Melhoria.SegundaB)
+            if (EhSegunda(m))
             {
                 int which = m - Melhoria.SegundaA;
-                string more = f.Segunda < 0 ? "Tecla F: " : f.Segunda == which ? "40% mais forte. F: " : $"No lugar de {Segunda[c, f.Segunda]}. F: ";
+                string more = f.Segunda < 0 ? "Tecla F: " : f.Segunda == which ? $"{f.Rende(Melhoria.SegundaA, 0.4f) * 100f:0}% mais forte. F: " : $"No lugar de {Segunda[c, f.Segunda]}. F: ";
                 return new Carta { Titulo = Segunda[c, which], Texto = more + TextoDaSegunda[c, which], Selo = "HABILIDADE · NÍVEL " + (f.SegundaNivel + 1), Cor = new Color(0.3f, 0.85f, 0.95f) };
             }
             string road = path >= 0 ? Caminho[c, path] : "caminho";
             Color general = new Color(0.75f, 0.78f, 0.82f), duo = new Color(1f, 0.8f, 0.25f);
             return m switch
             {
-                Melhoria.ForcaDoCaminho => new Carta { Titulo = "Mão pesada", Texto = $"+30% de força nos efeitos de {road}.", Selo = road.ToUpper(), Cor = Cor[c] },
-                Melhoria.AlcanceDoCaminho => new Carta { Titulo = "Braço comprido", Texto = $"+25% de área e alcance nos efeitos de {road}.", Selo = road.ToUpper(), Cor = Cor[c] },
+                Melhoria.ForcaDoCaminho => new Carta { Titulo = "Mão pesada", Texto = $"+{f.Rende(m, 0.3f) * 100f:0}% de força nos efeitos de {road}.", Selo = road.ToUpper(), Cor = Cor[c] },
+                Melhoria.AlcanceDoCaminho => new Carta { Titulo = "Braço comprido", Texto = $"+{f.Rende(m, 0.25f) * 100f:0}% de área e alcance nos efeitos de {road}.", Selo = road.ToUpper(), Cor = Cor[c] },
                 Melhoria.Vida => new Carta { Titulo = "Feijoada", Texto = "+30 de vida máxima, e cura isso na hora.", Selo = "GERAL", Cor = general },
-                Melhoria.Velocidade => new Carta { Titulo = "Tênis novo", Texto = "+10% de velocidade.", Selo = "GERAL", Cor = general },
-                Melhoria.Recarga => new Carta { Titulo = "Mão ligeira", Texto = "Arma e habilidade recarregam 18% mais rápido.", Selo = "GERAL", Cor = general },
-                Melhoria.Critico => new Carta { Titulo = "Olho gordo", Texto = "+10% de chance de crítico.", Selo = "GERAL", Cor = general },
-                Melhoria.CriticoForte => new Carta { Titulo = "Pancada certeira", Texto = "Crítico causa +50% de dano.", Selo = "GERAL", Cor = general },
-                Melhoria.Dano => new Carta { Titulo = "Na maldade", Texto = "+15% de dano em tudo.", Selo = "GERAL", Cor = general },
+                Melhoria.Velocidade => new Carta { Titulo = "Tênis novo", Texto = $"+{f.Rende(m, 0.1f) * 100f:0}% de velocidade.", Selo = "GERAL", Cor = general },
+                Melhoria.Recarga => new Carta { Titulo = "Mão ligeira", Texto = $"Arma e habilidade recarregam {f.Rende(m, 0.18f) * 100f:0}% mais rápido.", Selo = "GERAL", Cor = general },
+                Melhoria.Critico => new Carta { Titulo = "Olho gordo", Texto = $"+{f.Rende(m, 0.1f) * 100f:0}% de chance de crítico.", Selo = "GERAL", Cor = general },
+                Melhoria.CriticoForte => new Carta { Titulo = "Pancada certeira", Texto = $"Crítico causa +{f.Rende(m, 0.5f) * 100f:0}% de dano.", Selo = "GERAL", Cor = general },
+                Melhoria.Dano => new Carta { Titulo = "Na maldade", Texto = $"+{f.Rende(m, 0.15f) * 100f:0}% de dano em tudo.", Selo = "GERAL", Cor = general },
                 Melhoria.Vampiro => new Carta { Titulo = "Dente afiado", Texto = "Cada abate cura 4 de vida.", Selo = "GERAL", Cor = general },
                 Melhoria.Esquiva => new Carta { Titulo = "Sebo nas canelas", Texto = "Mais uma esquiva seguida.", Selo = "GERAL", Cor = general },
-                Melhoria.Estouro => new Carta { Titulo = "Pavio curto", Texto = "20% de chance de quem você mata explodir.", Selo = "GERAL", Cor = general },
-                Melhoria.Couro => new Carta { Titulo = "Couro de jacaré", Texto = "Você recebe 12% menos dano.", Selo = "GERAL", Cor = general },
-                Melhoria.Desespero => new Carta { Titulo = "Agora é pessoal", Texto = "Com menos de 40% da vida, +40% de dano.", Selo = "GERAL", Cor = general },
-                Melhoria.Faisca => new Carta { Titulo = "Fio desencapado", Texto = "15% de chance de um raio pular para outro inimigo.", Selo = "GERAL", Cor = general },
+                Melhoria.Estouro => new Carta { Titulo = "Pavio curto", Texto = $"{(f.Estouro > 0f ? "Mais " : "")}{f.Rende(m, 0.2f) * 100f:0}% de chance de quem você mata explodir.", Selo = "GERAL", Cor = general },
+                Melhoria.Couro => new Carta { Titulo = "Couro de jacaré", Texto = $"Você recebe {f.Rende(m, 0.12f) * 100f:0}% menos dano.", Selo = "GERAL", Cor = general },
+                Melhoria.Desespero => new Carta { Titulo = "Agora é pessoal", Texto = $"Com menos de 40% da vida, +{f.Rende(m, 0.4f) * 100f:0}% de dano.", Selo = "GERAL", Cor = general },
+                Melhoria.Faisca => new Carta { Titulo = "Fio desencapado", Texto = $"{(f.Faisca > 0f ? "Mais " : "")}{f.Rende(m, 0.15f) * 100f:0}% de chance de um raio pular para outro inimigo.", Selo = "GERAL", Cor = general },
                 Melhoria.DuplaMarca => new Carta { Titulo = "Alvo pintado", Texto = "A espada do Cavaleiro marca o inimigo. O tiro do Pistoleiro nele explode.", Selo = "DUPLA", Cor = duo },
                 Melhoria.DuplaArmadilha => new Carta { Titulo = "Pato sentado", Texto = "Inimigo preso na armadilha da Caçadora recebe o dobro de dano do Soldado.", Selo = "DUPLA", Cor = duo },
                 _ => new Carta { Titulo = "Churrasco", Texto = "Flechas da Caçadora que passam pelo escudo do Cavaleiro pegam fogo.", Selo = "DUPLA", Cor = duo }
@@ -247,13 +249,18 @@ namespace Fenda
         public int Path = -1, Level;
         public float Power = 1f, Area = 1f, Damage = 1f, Speed = 1f, Cooldown = 1f, Crit = 0.05f, CritMul = 1.8f, MaxHp = 100f, KillHeal;
         public int Dashes = 1, Jumps = 1;
-        /// <summary>Habilidade da tecla F: -1 nenhuma, senão 0 ou 1.</summary>
+        /// <summary>Habilidade da tecla F: -1 nenhuma, senão 0 a 3.</summary>
         public int Segunda = -1, SegundaNivel;
         public float Estouro, Couro = 1f, Desespero, Faisca;
         uint _relics;
         public int Reliquias { get; private set; }
         public bool Tem(Melhoria relic) => (_relics & 1u << (relic - Melhoria.Brasa)) != 0;
-        public float SegundaForca => 1f + 0.4f * Mathf.Max(0, SegundaNivel - 1);
+        public float SegundaForca = 1f;
+        readonly int[] _vezes = new int[(int)Melhoria.Total];
+
+        /// <summary>Quanto a próxima cópia de uma carta soma. Cada repetição rende 20% menos que a anterior, para nenhuma carta sozinha quebrar o jogo.</summary>
+        public float Rende(Melhoria m, float first) => Mathf.Max(0.01f, Mathf.Round(first * Mathf.Max(0.1f, Mathf.Pow(0.8f, _vezes[(int)m])) * 100f) * 0.01f);
+        float Soma(Melhoria m, float first) { float v = Rende(m, first); _vezes[(int)m]++; return v; }
         public bool ArmaNova => Path == Dados.CaminhoDaArma;
 
         public bool Is(int path, int level = 1) => Path == path && Level >= level;
@@ -271,19 +278,19 @@ namespace Fenda
                 {
                     case Melhoria.CaminhoA: case Melhoria.CaminhoB: case Melhoria.CaminhoC: case Melhoria.ArmaNova:
                         f.Path = Dados.CaminhoDe((Melhoria)raw); f.Level = Mathf.Min(4, f.Level + 1); break;
-                    case Melhoria.SegundaA: case Melhoria.SegundaB: f.Segunda = raw - (int)Melhoria.SegundaA; f.SegundaNivel++; break;
-                    case Melhoria.Estouro: f.Estouro += 0.2f; break;
-                    case Melhoria.Couro: f.Couro *= 0.88f; break;
-                    case Melhoria.Desespero: f.Desespero += 0.4f; break;
-                    case Melhoria.Faisca: f.Faisca += 0.15f; break;
-                    case Melhoria.ForcaDoCaminho: f.Power += 0.3f; break;
-                    case Melhoria.AlcanceDoCaminho: f.Area += 0.25f; break;
+                    case Melhoria.SegundaA: case Melhoria.SegundaB: case Melhoria.SegundaC: case Melhoria.SegundaD: f.Segunda = raw - (int)Melhoria.SegundaA; if (f.SegundaNivel++ > 0) f.SegundaForca += f.Soma(Melhoria.SegundaA, 0.4f); break;
+                    case Melhoria.Estouro: f.Estouro += f.Soma(Melhoria.Estouro, 0.2f); break;
+                    case Melhoria.Couro: f.Couro *= 1f - f.Soma(Melhoria.Couro, 0.12f); break;
+                    case Melhoria.Desespero: f.Desespero += f.Soma(Melhoria.Desespero, 0.4f); break;
+                    case Melhoria.Faisca: f.Faisca += f.Soma(Melhoria.Faisca, 0.15f); break;
+                    case Melhoria.ForcaDoCaminho: f.Power += f.Soma(Melhoria.ForcaDoCaminho, 0.3f); break;
+                    case Melhoria.AlcanceDoCaminho: f.Area += f.Soma(Melhoria.AlcanceDoCaminho, 0.25f); break;
                     case Melhoria.Vida: f.MaxHp += 30f; break;
-                    case Melhoria.Velocidade: f.Speed += 0.1f; break;
-                    case Melhoria.Recarga: f.Cooldown *= 0.82f; break;
-                    case Melhoria.Critico: f.Crit += 0.1f; break;
-                    case Melhoria.CriticoForte: f.CritMul += 0.5f; break;
-                    case Melhoria.Dano: f.Damage += 0.15f; break;
+                    case Melhoria.Velocidade: f.Speed += f.Soma(Melhoria.Velocidade, 0.1f); break;
+                    case Melhoria.Recarga: f.Cooldown *= 1f - f.Soma(Melhoria.Recarga, 0.18f); break;
+                    case Melhoria.Critico: f.Crit += f.Soma(Melhoria.Critico, 0.1f); break;
+                    case Melhoria.CriticoForte: f.CritMul += f.Soma(Melhoria.CriticoForte, 0.5f); break;
+                    case Melhoria.Dano: f.Damage += f.Soma(Melhoria.Dano, 0.15f); break;
                     case Melhoria.Vampiro: f.KillHeal += 4f; break;
                     case Melhoria.Esquiva: f.Dashes++; break;
                 }

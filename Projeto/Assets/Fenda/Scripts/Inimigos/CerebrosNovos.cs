@@ -38,6 +38,7 @@ namespace Fenda
                 {
                     if (e == E || !e.Vivo || e.Suporte || Vector3.Distance(e.transform.position, T.position) > Alcance) continue;
                     e.Proteger(0.7f);
+                    if (E.Kind == Bicho.Totem) e.Apressar(0.7f);
                     if (E.Kind == Bicho.Antena && !e.Grande) e.Curar(e.MaxHp * 0.02f);
                 }
             }

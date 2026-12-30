@@ -100,6 +100,7 @@ namespace Fenda
 
         void Update()
         {
+            if (Partida.Atual == null) Ranking.Tick();
             _fps = Mathf.Lerp(_fps, 1f / Mathf.Max(0.0001f, Time.unscaledDeltaTime), 0.05f);
             Transform eye = InGame ? Jogador.Local.Cam.transform : _camera.transform;
             if (!InGame && _camera.gameObject.activeSelf)
@@ -226,19 +227,19 @@ namespace Fenda
 
         void Music()
         {
-            // 0 silêncio, 1 castelo, 2 cidade, 3 menu, 4 chefe.
-            int want = !InGame || Match.Fase.Value is Fase.Lobby or Fase.Loja ? 3 : Match.Fase.Value != Fase.Luta || Mundo.Qual < 1 ? 0 : Match.Sala.Value >= Mundo.SalasPorMundo || Inimigo.Todos.Exists(e => e.Grande) ? 4 : Mundo.Qual;
-            float full = want == 0 ? 0f : (want == 3 ? 0.27f : want == 4 ? 0.36f : 0.33f) * Config.Current.music;
+            // 0 silêncio, 1 a 3 os mundos, 8 menu, 9 chefe.
+            int want = !InGame || Match.Fase.Value is Fase.Lobby or Fase.Loja ? 8 : Match.Fase.Value != Fase.Luta || Mundo.Qual < 1 ? 0 : Match.Sala.Value >= Mundo.SalasPorMundo || Inimigo.Todos.Exists(e => e.Grande) ? 9 : Mundo.Qual;
+            float full = want == 0 ? 0f : (want == 8 ? 0.27f : want == 9 ? 0.36f : 0.33f) * Config.Current.music;
             if (want != _tune)
             {
                 _music.volume = Mathf.MoveTowards(_music.volume, 0f, Time.unscaledDeltaTime * 0.45f);
                 if (_music.volume > 0.005f && _music.isPlaying) return;
                 _tune = want;
                 if (want == 0) { _music.Stop(); return; }
-                _music.clip = want switch { 3 => ProceduralAudio.MusicMenu(), 4 => ProceduralAudio.MusicBoss(), _ => ProceduralAudio.Music(want) };
+                _music.clip = want switch { 8 => ProceduralAudio.MusicMenu(), 9 => ProceduralAudio.MusicBoss(), _ => ProceduralAudio.Music(want) };
                 _music.Play();
             }
-            _music.volume = Mathf.MoveTowards(_music.volume, full, Time.unscaledDeltaTime * (want == 3 ? 0.12f : 0.3f));
+            _music.volume = Mathf.MoveTowards(_music.volume, full, Time.unscaledDeltaTime * (want == 8 ? 0.12f : 0.3f));
         }
         int _tune;
 
@@ -402,18 +403,18 @@ namespace Fenda
             {
                 Conquistas.Item item = Conquistas.Todas[i];
                 bool has = Conquistas.Tem(item.Id);
-                var r = new Rect(x + i % 3 * (cw + 12f), y + i / 3 * 92f, cw, 82f);
+                var r = new Rect(x + i % 3 * (cw + 12f), y + i / 3 * 73f, cw, 66f);
                 Ui.Fill(r, has ? new Color(0.93f, 0.66f, 0.24f, 0.16f) : new Color(1f, 1f, 1f, 0.035f), 6f);
-                Ui.Text(new Rect(r.x + 8f, r.y, 60f, r.height), has ? "★" : "☆", 40f, has ? Ui.Accent : new Color(1f, 1f, 1f, 0.25f), TextAnchor.MiddleCenter);
-                Ui.Text(new Rect(r.x + 74f, r.y + 8f, cw - 84f, 32f), item.Nome, 24f, has ? Color.white : Ui.Dim, TextAnchor.MiddleLeft, true);
-                Ui.Text(new Rect(r.x + 74f, r.y + 42f, cw - 84f, 30f), item.Texto, 17f, Ui.Dim);
+                Ui.Text(new Rect(r.x + 8f, r.y, 60f, r.height), has ? "★" : "☆", 34f, has ? Ui.Accent : new Color(1f, 1f, 1f, 0.25f), TextAnchor.MiddleCenter);
+                Ui.Text(new Rect(r.x + 74f, r.y + 5f, cw - 84f, 30f), item.Nome, 22f, has ? Color.white : Ui.Dim, TextAnchor.MiddleLeft, true);
+                Ui.Text(new Rect(r.x + 74f, r.y + 35f, cw - 84f, 26f), item.Texto, 16f, Ui.Dim);
             }
             string[,] stats = Conquistas.Numeros();
             float sw = w / stats.GetLength(0);
             for (int i = 0; i < stats.GetLength(0); i++)
             {
-                Ui.Text(new Rect(x + i * sw, 730f, sw, 50f), stats[i, 1], 32f, Ui.Accent, TextAnchor.MiddleCenter, true);
-                Ui.Text(new Rect(x + i * sw, 776f, sw, 30f), stats[i, 0], 18f, Ui.Dim, TextAnchor.MiddleCenter);
+                Ui.Text(new Rect(x + i * sw, 756f, sw, 46f), stats[i, 1], 32f, Ui.Accent, TextAnchor.MiddleCenter, true);
+                Ui.Text(new Rect(x + i * sw, 800f, sw, 28f), stats[i, 0], 18f, Ui.Dim, TextAnchor.MiddleCenter);
             }
             if (Ui.Button(new Rect(x, 870f, 300f, 62f), "Voltar", true)) { s_screen = Tela.Nada; if (InGame) Recapture(); }
         }
@@ -457,7 +458,7 @@ namespace Fenda
                 float at = y + 48f + i * 50f;
                 Ui.Text(new Rect(x + 20f, at, 240f, 26f), $"{i + 1}º  {best[i].nome}", 20f, Color.white, TextAnchor.MiddleLeft, true);
                 Ui.Text(new Rect(x + 230f, at, 180f, 26f), Pontuacao.Escreve(best[i].pontos), 20f, Ui.Accent, TextAnchor.MiddleRight, true);
-                Ui.Text(new Rect(x + 52f, at + 23f, 360f, 22f), $"{best[i].FoiAte}  ·  {best[i].Estilo}", 15f, Ui.Dim);
+                Ui.Text(new Rect(x + 52f, at + 23f, 360f, 22f), $"{best[i].FoiAte}  ·  {Dados.Nome[best[i].classe]}", 15f, Ui.Dim);
             }
         }
 
@@ -469,8 +470,9 @@ namespace Fenda
             float w = Mathf.Min(1360f, Ui.W - 100f), x = (Ui.W - w) * 0.5f, y = 150f;
             Ui.Fill(new Rect(x - 30f, 60f, w + 60f, 900f), Ui.Panel, 12f);
             Ui.Text(new Rect(x, 76f, 400f, 56f), "Ranking", 38f, Color.white, TextAnchor.MiddleLeft, true);
-            string[] tabs = { "Geral", "Sozinho", "Em grupo" };
-            for (int i = 0; i < 3; i++) if (Ui.Button(new Rect(x + w - 540f + i * 182f, 80f, 176f, 48f), tabs[i], false, s_tab == i, 20f)) { s_tab = i; s_page = 0; }
+            string[] tabs = { "Melhores runs", "Sozinho", "Em grupo", "Jogadores" };
+            for (int i = 0; i < 4; i++) if (Ui.Button(new Rect(x + w - 722f + i * 182f, 80f, 176f, 48f), tabs[i], false, s_tab == i, 20f)) { s_tab = i; s_page = 0; }
+            if (s_tab == 3) { Players(x, y, w); return; }
             List<Registro> list = Ranking.Lista(s_tab);
             float[] cols = { 0f, 0.055f, 0.235f, 0.375f, 0.605f, 0.815f, 0.89f };
             string[] heads = { "", "Jogador", "Pontos", "Foi até", "Classe", "Tempo", "Data" };
@@ -491,8 +493,39 @@ namespace Fenda
                 for (int k = 0; k < 7; k++) Ui.Text(new Rect(x + 16f + w * cols[k], y, w * ((k < 6 ? cols[k + 1] : 1f) - cols[k]), 48f), cells[k], k == 2 ? 23f : 19f, k == 0 ? place : k == 2 ? Ui.Accent : k == 1 ? Color.white : Ui.Dim, TextAnchor.MiddleLeft, k < 3);
                 y += 53f;
             }
+            Pages(x, w, pages);
+        }
+
+        /// <summary>Uma linha por pessoa, somando todas as runs de todas as versões.</summary>
+        static void Players(float x, float y, float w)
+        {
+            List<Placar> list = Ranking.Jogadores();
+            float[] cols = { 0f, 0.055f, 0.255f, 0.4f, 0.55f, 0.63f, 0.73f, 0.84f };
+            string[] heads = { "", "Jogador", "Melhor run", "Pontos somados", "Runs", "Vitórias", "Abates", "Tempo de jogo" };
+            for (int i = 0; i < 8; i++) Ui.Text(new Rect(x + 16f + w * cols[i], y, 300f, 32f), heads[i], 18f, Ui.Dim);
+            y += 38f;
+            const int rows = 12;
+            int pages = Mathf.Max(1, (list.Count + rows - 1) / rows);
+            s_page = Mathf.Clamp(s_page, 0, pages - 1);
+            if (list.Count == 0) Ui.Text(new Rect(x, 380f, w, 90f), "Ninguém por aqui ainda.\nTermine uma run e o seu nome aparece nesta lista.", 24f, Ui.Dim, TextAnchor.MiddleCenter);
+            for (int i = s_page * rows; i < Mathf.Min(list.Count, (s_page + 1) * rows); i++)
+            {
+                Placar p = list[i];
+                bool mine = string.Equals(p.Nome, Config.Current.nickname, System.StringComparison.OrdinalIgnoreCase);
+                Ui.Fill(new Rect(x, y, w, 48f), mine ? new Color(0.93f, 0.66f, 0.24f, 0.16f) : new Color(1f, 1f, 1f, 0.035f), 5f);
+                Ui.Fill(new Rect(x, y, 5f, 48f), Dados.Cor[p.Classe], 2f);
+                Color place = i == 0 ? new Color(1f, 0.8f, 0.3f) : i == 1 ? new Color(0.82f, 0.86f, 0.92f) : i == 2 ? new Color(0.85f, 0.55f, 0.32f) : Ui.Dim;
+                string[] cells = { $"{i + 1}º", p.Nome, Pontuacao.Escreve(p.Melhor), p.Total.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture).Replace(",", "."), p.Runs.ToString(), p.Vitorias.ToString(), Pontuacao.Escreve(p.Abates), p.Horas };
+                for (int k = 0; k < 8; k++) Ui.Text(new Rect(x + 16f + w * cols[k], y, w * ((k < 7 ? cols[k + 1] : 1f) - cols[k]), 48f), cells[k], k == 2 ? 23f : 19f, k == 0 ? place : k == 2 ? Ui.Accent : k == 1 ? Color.white : Ui.Dim, TextAnchor.MiddleLeft, k < 3);
+                y += 53f;
+            }
+            Pages(x, w, pages);
+        }
+
+        static void Pages(float x, float w, int pages)
+        {
             if (Ui.Button(new Rect(x, 870f, 300f, 62f), "Voltar", true)) { s_screen = Tela.Nada; if (InGame) Recapture(); }
-            Ui.Text(new Rect(x + 320f, 870f, w - 720f, 62f), "Quem joga na mesma sala troca os recordes.", 18f, Ui.Dim);
+            Ui.Text(new Rect(x + 320f, 870f, w - 720f, 62f), "Os recordes passam de uma versão para a outra, e quem joga na mesma sala troca os seus.", 18f, Ui.Dim);
             if (pages < 2) return;
             if (Ui.Button(new Rect(x + w - 330f, 870f, 90f, 62f), "<")) s_page--;
             Ui.Text(new Rect(x + w - 236f, 870f, 140f, 62f), $"{s_page + 1} de {pages}", 20f, Color.white, TextAnchor.MiddleCenter);
@@ -558,11 +591,11 @@ namespace Fenda
             if (Match.Decidindo)
             {
                 cards[0] = new Carta { Titulo = "Fechar a Fenda", Texto = "Acaba aqui, com vitória. Os pontos ficam guardados.", Selo = "VITÓRIA", Cor = new Color(1f, 0.78f, 0.3f) };
-                cards[1] = new Carta { Titulo = "Ir mais fundo", Texto = "Os dois mundos de novo, bem mais fortes. Vocês ficam com tudo que têm.", Selo = $"FUNDO {Match.Fundo.Value + 1}", Cor = new Color(0.75f, 0.3f, 1f) };
+                cards[1] = new Carta { Titulo = "Ir mais fundo", Texto = "Os três mundos de novo, e a Fenda sabe do que vocês são capazes. Vocês ficam com tudo que têm.", Selo = $"FUNDO {Match.Fundo.Value + 1}", Cor = new Color(0.75f, 0.3f, 1f) };
             }
             else for (int i = 0; i < 3; i++) cards[i] = Dados.Descrever(Match.Bencoes[i]);
             bool done = Match.Escolhida >= 0;
-            int pick = Cards(done ? "O grupo escolheu: " + cards[Match.Escolhida].Titulo : Match.Decidindo ? "O Guindaste caiu. E agora?" : "Votem numa bênção para o grupo", cards);
+            int pick = Cards(done ? "O grupo escolheu: " + cards[Match.Escolhida].Titulo : Match.Decidindo ? "O Escorpião caiu. E agora?" : "Votem numa bênção para o grupo", cards);
             float gap = 34f, w = CardWidth(n, gap), x = Ui.W * 0.5f - (w * n + gap * (n - 1)) * 0.5f;
             for (int i = 0; i < n; i++)
             {
@@ -579,7 +612,7 @@ namespace Fenda
             bool won = Match.Vitoria.Value;
             Ui.Fill(new Rect(0f, 0f, Ui.W, Ui.H), won ? new Color(0.05f, 0.02f, 0.1f, 0.8f) : new Color(0.09f, 0.01f, 0.01f, 0.82f));
             Ui.Text(new Rect(0f, 90f, Ui.W, 110f), won ? "VITÓRIA" : "DERROTA", 96f, won ? new Color(1f, 0.8f, 0.35f) : Ui.Bad, TextAnchor.MiddleCenter, true, true);
-            string phrase = won ? "A Fenda fechou. Por enquanto." : Mundo.Qual == 2 ? "A Cidade das Máquinas ficou com vocês de enfeite." : "O Castelo ganhou esqueletos novos.";
+            string phrase = won ? "A Fenda fechou. Por enquanto." : Mundo.Qual == 3 ? "O Deserto engoliu mais uma turma." : Mundo.Qual == 2 ? "A Cidade das Máquinas ficou com vocês de enfeite." : "O Castelo ganhou esqueletos novos.";
             int time = Mathf.RoundToInt(Match.Tempo.Value);
             Ui.Text(new Rect(0f, 200f, Ui.W, 40f), $"{phrase}   Tempo: {time / 60}:{time % 60:00}   {Perigos.Nome[Match.Perigo.Value]}{(Match.Fundo.Value > 0 ? $"   Fundo {Match.Fundo.Value}" : "")}", 25f, Color.white, TextAnchor.MiddleCenter, false, true);
             // O seu resultado e onde ele ficou no ranking.
@@ -729,8 +762,7 @@ namespace Fenda
                 if (Ui.Button(new Rect(x + i * 141f, y, 135f, 48f), Dados.Nome[i], false, me.Classe == (Classe)i, 19f)) { Match.DeTeste.Value = true; me.ServerPrepare((Classe)i); }
             y += 60f;
             if (Ui.Button(new Rect(x, y, 180f, 48f), "Pular sala", false, false, 19f)) Match.DebugPular();
-            if (Ui.Button(new Rect(x + 188f, y, 180f, 48f), "Ir ao Rei", false, false, 19f)) Match.DebugIr(1, Mundo.SalasPorMundo);
-            if (Ui.Button(new Rect(x + 376f, y, 184f, 48f), "Ir ao Guindaste", false, false, 19f)) Match.DebugIr(2, Mundo.SalasPorMundo);
+            for (int i = 1; i <= Mundo.Mundos; i++) if (Ui.Button(new Rect(x + 62f + i * 126f, y, 120f, 48f), Mundo.DonoDoLugar(i), false, false, 18f)) Match.DebugIr(i, Mundo.SalasPorMundo);
             y += 60f;
             if (Ui.Button(new Rect(x, y, 276f, 48f), "Matar todos os inimigos", false, false, 19f)) Match.DebugMatar();
             if (Ui.Button(new Rect(x + 284f, y, 276f, 48f), me.Imortal ? "Invencível: sim" : "Invencível: não", false, me.Imortal, 19f)) { Match.DeTeste.Value = true; foreach (Jogador p in Jogador.Todos) p.Imortal = !p.Imortal; }

@@ -5,6 +5,7 @@ namespace Fenda
     /// <summary>Sons e músicas da versão experimental, todos gerados pelo jogo.</summary>
     public static partial class ProceduralAudio
     {
+        public static AudioClip Cluck() => Build("Galinha", 0.32f, (t, noise, low) => (Saw(t, 620f + 380f * Hump(t, 0.12f) - t * 500f) * 0.3f + noise * 0.08f) * (Env(t, 0f, 22f) + Env(t, 0.14f, 16f)) * (0.7f + 0.3f * Mathf.Sin(t * 330f)), 0.35f);
         public static AudioClip Slide() => Build("Deslize", 0.6f, (t, noise, low) => (low * 1.9f + (noise - low) * 0.2f) * Mathf.Clamp01(t * 30f) * Mathf.Exp(-t * 4.5f), 0.22f);
         public static AudioClip Chain() => Build("Corrente", 1f, (t, noise, low) => { float link = Mathf.Repeat(t, 0.075f); return (noise * 0.35f + Mathf.Sin(t * Tau * 2350f) * 0.3f + Mathf.Sin(t * Tau * 3310f) * 0.2f) * Mathf.Exp(-link * 65f) * Mathf.Clamp01((1f - t) * 4f) * (0.5f + t * 0.5f); }, 0.4f);
         public static AudioClip Coin() => Build("Caco", 0.22f, (t, noise, low) => (Mathf.Sin(t * Tau * 1975f) * Mathf.Exp(-t * 26f) + Mathf.Sin(t * Tau * 2637f) * Mathf.Exp(-t * 18f) * Mathf.Clamp01(t * 60f)) * 0.4f, 0.3f);

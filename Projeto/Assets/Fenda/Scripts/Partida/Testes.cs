@@ -13,6 +13,8 @@ namespace Fenda
         static readonly string Photos = Config.Argument("-fotos");
         static readonly string Go = Config.Argument("-ir");
         static readonly int Give = int.TryParse(Config.Argument("-dar"), out int g) ? g : 0;
+        static readonly int Cards = int.TryParse(Config.Argument("-cartas"), out int cards) ? cards : 0;
+        static bool s_cards;
         static bool s_on, s_gone, s_given, s_relics;
         static int s_errors, s_ended, s_frames, s_tries, s_photo;
         static float s_endAt = -1f, s_joinAt = -1f, s_log, s_time, s_worst, s_nextPhoto, s_quitAt = -1f;
@@ -127,8 +129,22 @@ namespace Fenda
                     int path = int.TryParse(Config.Argument("-caminho"), out int c) ? c : 0;
                     foreach (Jogador p in Jogador.Todos) for (int i = 0; i < Give; i++) m.ServerDar(p, Dados.CartaDoCaminho(path));
                     // -segunda 0 ou 1: já começa com a habilidade da tecla F.
-                    if (int.TryParse(Config.Argument("-segunda"), out int second)) foreach (Jogador p in Jogador.Todos) m.ServerDar(p, second == 0 ? Melhoria.SegundaA : Melhoria.SegundaB);
+                    if (int.TryParse(Config.Argument("-segunda"), out int second)) foreach (Jogador p in Jogador.Todos) m.ServerDar(p, (Melhoria)((int)Melhoria.SegundaA + Mathf.Clamp(second, 0, 3)));
                     m.DeTeste.Value = true;
+                }
+                // -cartas N: chega com o poder de quem já passou por N recompensas, mais uma relíquia a cada quatro.
+                if (Cards > 0 && !s_cards && m.Fase.Value == Fase.Conversa)
+                {
+                    s_cards = m.DeTeste.Value = true;
+                    int path = int.TryParse(Config.Argument("-caminho"), out int road) ? road : 0;
+                    foreach (Jogador p in Jogador.Todos)
+                        for (int i = 0; i < Cards; i++)
+                        {
+                            m.ServerDar(p, i == 0 ? Dados.CartaDoCaminho(path) : m.CartaParaTeste(p, i));
+                            if (i % 4 == 3) { System.Collections.Generic.List<Melhoria> relics = Dados.ReliquiasNovas(p.Ficha); if (relics.Count > 0) m.ServerDar(p, relics[0]); }
+                        }
+                    foreach (Jogador p in Jogador.Todos) p.ServerHeal(9999f);
+                    m.Bencaos.Value = (1 << Mathf.Min(6, Cards / 7)) - 1;
                 }
                 if (Go != null && !s_gone && m.Fase.Value == Fase.Conversa) { s_gone = true; m.DebugIr(Go[0] - '0', Go[1] - '0'); }
             }

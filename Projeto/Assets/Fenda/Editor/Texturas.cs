@@ -21,9 +21,10 @@ namespace Fenda.EditorTools
         /// <summary>Nome, força do relevo, metal, brilho.</summary>
         public static readonly (string Name, float Bump, float Metal, float Smooth)[] All =
         {
-            ("castelo_parede", 3.2f, 0f, 0.12f), ("castelo_chao", 2.8f, 0f, 0.2f), ("castelo_madeira", 2.2f, 0f, 0.22f), ("castelo_ferro", 1.6f, 0.75f, 0.42f), ("castelo_tecido", 1.4f, 0f, 0.08f),
-            ("cidade_asfalto", 1.8f, 0f, 0.35f), ("cidade_concreto", 1.8f, 0f, 0.18f), ("cidade_metal", 1.8f, 0.6f, 0.5f), ("cidade_neon", 1f, 0.2f, 0.55f), ("robo_chapa", 1.8f, 0.35f, 0.5f),
-            ("arma_metal", 1.2f, 0.85f, 0.6f), ("arma_couro", 1.8f, 0f, 0.3f)
+            ("castelo_parede", 3.2f, 0f, 0.12f), ("castelo_chao", 2.8f, 0f, 0.2f), ("castelo_madeira", 2.2f, 0f, 0.22f), ("castelo_ferro", 1.6f, 0.5f, 0.35f), ("castelo_tecido", 1.4f, 0f, 0.08f),
+            ("cidade_asfalto", 1.8f, 0f, 0.35f), ("cidade_concreto", 1.8f, 0f, 0.18f), ("cidade_metal", 1.8f, 0.4f, 0.4f), ("cidade_neon", 1f, 0.2f, 0.55f), ("robo_chapa", 1.8f, 0.35f, 0.5f),
+            ("arma_metal", 1.2f, 0.6f, 0.45f), ("arma_couro", 1.8f, 0f, 0.2f),
+            ("ermo_rocha", 2.6f, 0f, 0.1f), ("ermo_areia", 1.6f, 0f, 0.06f), ("ermo_lata", 2.4f, 0.35f, 0.3f)
         };
 
         public static string Originals => Path.GetFullPath(Path.Combine(Application.dataPath, "../../texturas_originais"));
@@ -45,7 +46,7 @@ namespace Fenda.EditorTools
                 {
                     var t = All[i];
                     EditorUtility.DisplayProgressBar("Importar texturas", t.Name, i / (float)All.Length);
-                    string file = Find(folder, t.Name), stamp = file == null ? "provisoria2" : Hash(file);
+                    string file = Find(folder, t.Name), stamp = file == null ? "provisoria3" : Hash(file);
                     now[t.Name] = stamp;
                     if (file != null) real++;
                     if (!force && before.TryGetValue(t.Name, out string old) && old == stamp && File.Exists(Out + t.Name + ".png")) continue;
@@ -395,7 +396,60 @@ namespace Fenda.EditorTools
             {
                 for (int x = 0; x < n; x++) { Color c = Paint(name, (x + 0.5f) / n, (y + 0.5f) / n); c.r = Mathf.Clamp01(c.r); c.g = Mathf.Clamp01(c.g); c.b = Mathf.Clamp01(c.b); c.a = 1f; px[y * n + x] = c; }
             });
-            return px;
+            return name == "cidade_neon" ? px : Nanquim(px, n);
+        }
+
+        /// <summary>Refaz a textura como se fosse pintada à mão: cor chapada em poucos tons, junta e rachadura no nanquim, um fio claro na beirada.</summary>
+        static Color[] Nanquim(Color[] px, int n)
+        {
+            float Lum(Color c) => c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
+            Color[] Blur(Color[] from, int r)
+            {
+                Color[] a = from;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    var to = new Color[n * n]; Color[] src = a; bool side = pass == 0;
+                    System.Threading.Tasks.Parallel.For(0, n, i =>
+                    {
+                        Color sum = default;
+                        int At(int k) => side ? i * n + (k + n) % n : (k + n) % n * n + i;
+                        for (int k = -r; k <= r; k++) sum += src[At(k)];
+                        for (int k = 0; k < n; k++) { to[At(k)] = sum / (2 * r + 1); sum += src[At(k + r + 1)] - src[At(k - r)]; }
+                    });
+                    a = to;
+                }
+                return a;
+            }
+            Color[] soft = Blur(Blur(px, 2), 2), wide = Blur(Blur(px, 14), 14);
+            float mean = 0f;
+            foreach (Color c in wide) mean += Lum(c) / (n * n);
+            var made = new Color[n * n];
+            System.Threading.Tasks.Parallel.For(0, n, y =>
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    int i = y * n + x;
+                    Color c = soft[i];
+                    float l = Mathf.Max(0.01f, Lum(c)), rel = l / Mathf.Max(0.01f, mean), u = (x + 0.5f) / n, v = (y + 0.5f) / n;
+                    float wave = (Noise(u, v, 40, 201) - 0.5f) * 0.12f;
+                    float tone = Mathf.Round((rel + wave) * 4.5f) / 4.5f, gain = Mathf.Clamp(tone / rel, 0.6f, 1.6f);
+                    Color.RGBToHSV(c * gain, out float h, out float s, out float b);
+                    c = Color.HSVToRGB(h, Mathf.Clamp01(s * 1.25f + 0.02f), Mathf.Clamp01(b * 1.12f));
+                    float drop = (Lum(wide[i]) - l) / Mathf.Max(0.05f, mean), pen = 0.75f + Noise(u, v, 30, 202) * 0.6f;
+                    float ink = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.13f, 0.3f, drop * pen));
+                    // Fio claro do lado de cima de cada junta, como tinta que ficou na quina.
+                    float under = (Lum(wide[i]) - Lum(soft[(y - 7 + n) % n * n + x])) / Mathf.Max(0.05f, mean);
+                    float shine = Mathf.InverseLerp(0.2f, 0.34f, under) * (1f - ink) * (Noise(u, v, 22, 203) > 0.42f ? 1f : 0f);
+                    // Trincas soltas: linhas finas onde o ruído troca de lado.
+                    float vein = Mathf.Abs(Fbm(u, v, 7, 204, 4) - 0.5f), mask = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.52f, 0.66f, Noise(u, v, 6, 205)));
+                    float crack = (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.0015f, 0.0075f, vein))) * mask;
+                    c = Color.Lerp(c, c * 1.28f, shine * 0.8f);
+                    c = Color.Lerp(c, new Color(c.r * 0.13f + 0.02f, c.g * 0.11f + 0.012f, c.b * 0.14f + 0.03f), Mathf.Max(ink, crack * 0.85f));
+                    c.r = Mathf.Clamp01(c.r); c.g = Mathf.Clamp01(c.g); c.b = Mathf.Clamp01(c.b); c.a = 1f;
+                    made[i] = c;
+                }
+            });
+            return made;
         }
 
         static Color Rgb(float r, float g, float b) => new Color(r, g, b);
@@ -473,6 +527,32 @@ namespace Fenda.EditorTools
                 {
                     float gap = Bricks(u, v, 3, 3, 0.02f, 0f, 101, out float id), chip = Mathf.SmoothStep(0.64f, 0.7f, Fbm(u, v, 9, 102));
                     return Color.Lerp(Rgb(0.86f, 0.87f, 0.9f) * (0.78f + id * 0.12f + fine * 0.14f), Rgb(0.32f, 0.32f, 0.36f), chip * 0.8f) * Mathf.Lerp(0.25f, 1f, gap);
+                }
+                case "ermo_rocha":
+                {
+                    // Camadas de cânion: faixas tortas, cada uma com a sua cor, e fendas em pé.
+                    float bend = (Fbm(u, v, 3, 131, 3) - 0.5f) * 0.16f, at = Mathf.Repeat(v + bend, 1f) * 11f; int band = Mathf.Min(10, (int)at);
+                    float f = at - band, seam = Mathf.SmoothStep(0f, 1f, Mathf.Min(f, 1f - f) / 0.09f), id = Rnd(band, 1, 132);
+                    float split = Mathf.SmoothStep(0f, 1f, Mathf.Abs(Mathf.Repeat(u * 5f + Rnd(band, 2, 133) + (big - 0.5f) * 0.5f, 1f) - 0.5f) / 0.05f);
+                    Color rock = Color.Lerp(Rgb(0.62f, 0.3f, 0.17f), Rgb(0.9f, 0.58f, 0.34f), id) * (0.76f + fine * 0.26f + big * 0.2f);
+                    return rock * Mathf.Lerp(0.36f, 1f, seam) * (id > 0.4f ? Mathf.Lerp(0.5f, 1f, split) : 1f);
+                }
+                case "ermo_areia":
+                {
+                    float ripple = 0.5f + 0.5f * Mathf.Sin((v * 13f + (Fbm(u, v, 4, 141, 3) - 0.5f) * 5f) * 6.2831f);
+                    float pebble = Stones(u, v, 13, 142, out float id), stone = id > 0.86f ? pebble : 0f, rim = id > 0.86f ? 1f - Mathf.Abs(pebble - 0.35f) * 2.6f : 0f;
+                    Color sand = Rgb(0.88f, 0.64f, 0.39f) * (0.76f + Mathf.Pow(ripple, 3f) * 0.12f + fine * 0.14f + big * 0.12f);
+                    sand = Color.Lerp(sand, Rgb(0.62f, 0.42f, 0.32f) * (0.8f + fine * 0.3f), Mathf.Clamp01(stone * 1.6f - 0.5f));
+                    return sand * (1f - Mathf.Clamp01(rim) * 0.55f);
+                }
+                case "ermo_lata":
+                {
+                    // Chapa ondulada remendada, com ferrugem escorrendo.
+                    float gap = Bricks(u, v, 2, 3, 0.022f, 0f, 151, out float id), wave = 0.5f + 0.5f * Mathf.Cos(u * 6.2831f * 24f);
+                    float rust = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.46f, 0.6f, Fbm(u, v * 0.5f + 0.25f, 5, 152) * 0.75f + Noise(u, v, 26, 153) * 0.25f));
+                    Color paint = id < 0.3f ? Rgb(0.36f, 0.58f, 0.58f) : id < 0.55f ? Rgb(0.85f, 0.68f, 0.32f) : id < 0.75f ? Rgb(0.66f, 0.64f, 0.6f) : Rgb(0.76f, 0.34f, 0.22f);
+                    Color c = Color.Lerp(paint, Rgb(0.5f, 0.24f, 0.11f), rust * 0.85f) * (0.62f + wave * 0.34f + fine * 0.18f);
+                    return c * Mathf.Lerp(0.28f, 1f, gap);
                 }
                 case "arma_metal":
                     return Rgb(0.6f, 0.62f, 0.67f) * (0.74f + Noise(u, v, 200, 111) * 0.12f + Fbm(u, v, 6, 112) * 0.32f);

@@ -4,7 +4,7 @@ using UnityEngine.AI;
 
 namespace Fenda
 {
-    public enum Ato : byte { Golpe, Mira, Dispara, Pancada, PancadaFim, Espadada, EspadadaFim, Investida, Invocar, Cabeca, Urro, Rajada, Bomba, Bote, Latido, Laser, Pisao, PisaoFim, Misseis, PerdeBraco, Choque, Acende, Corrente, Giro }
+    public enum Ato : byte { Golpe, Mira, Dispara, Pancada, PancadaFim, Espadada, EspadadaFim, Investida, Invocar, Cabeca, Urro, Rajada, Bomba, Bote, Latido, Laser, Pisao, PisaoFim, Misseis, PerdeBraco, Choque, Acende, Corrente, Giro, Arremesso, Rola, Pousa, Duelo, Ferrao, Pinca, Cuspe, Enterra, Emerge }
 
     /// <summary>A cabeça de um inimigo. Roda só no host.</summary>
     public abstract class Cerebro
@@ -23,8 +23,8 @@ namespace Fenda
         public static Cerebro Para(Inimigo e) => e.Kind switch
         {
             Bicho.Esqueleto => new Esqueleto(e), Bicho.Besteiro => new Besteiro(e), Bicho.Brutamontes => new Brutamontes(e), Bicho.Rei => new Rei(e),
-            Bicho.Robo => new Robo(e), Bicho.Drone => new Drone(e), Bicho.Cao => new Cao(e), Bicho.Barril or Bicho.Mina => new Kamikaze(e),
-            Bicho.Espectro or Bicho.Antena => new Suporte(e), Bicho.Carcereiro => new Carcereiro(e), Bicho.Compactador => new Compactador(e), _ => new Guindaste(e)
+            Bicho.Robo => new Robo(e), Bicho.Drone => new Drone(e), Bicho.Cao => new Cao(e), Bicho.Barril or Bicho.Mina or Bicho.Dinamiteiro => new Kamikaze(e),
+            Bicho.Espectro or Bicho.Antena or Bicho.Totem => new Suporte(e), Bicho.Carcereiro => new Carcereiro(e), Bicho.Compactador => new Compactador(e), Bicho.Saqueador => new Saqueador(e), Bicho.Bandoleiro => new Bandoleiro(e), Bicho.Tatu => new Tatu(e), Bicho.Xerife => new Xerife(e), Bicho.Escorpiao => new Escorpiao(e), _ => new Guindaste(e)
         };
 
         protected Transform T => E.transform;

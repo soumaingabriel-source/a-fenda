@@ -89,15 +89,57 @@ namespace Fenda
             if (s_target != null && Time.time > s_report) { s_report = Time.time + 12f; Debug.Log($"[PILOTO] em {me.transform.position} alvo {s_target.Kind} em {s_target.transform.position} vida {s_target.Hp.Value:0}, vejo {!Physics.Linecast(me.Olho, s_target.Centro, Camadas.Solido)}, meta {s_goal}, caminho {s_path?.status}"); }
             if (s_target != null) { Fight(me, ref cmd, true); return cmd; }
             if (s_wasHeld) { cmd.FireUp = true; s_wasHeld = false; }
-            if (phase == Fase.Caminho && match.Sala.Value >= 0 && match.Sala.Value < Mundo.Salas.Count) Walk(me, Mundo.Salas[match.Sala.Value].Entrada + new Vector3((me.OwnerClientId % 4) * 1.4f - 2f, 0f, 1.5f), ref cmd);
+            if (phase == Fase.Caminho && match.Sala.Value >= 0 && match.Sala.Value < Mundo.Salas.Count)
+            {
+                Sala next = Mundo.Salas[match.Sala.Value];
+                if (Desvio(me, match, ref cmd)) return cmd;
+                if (next.Outra != null && !next.Dentro(me.transform.position, 2.4f))
+                {
+                    // Todos os pilotos escolhem o mesmo lado; com -brigados, cada um vai para o seu.
+                    int side = Config.Flag("-brigados") ? (int)me.OwnerClientId : Lado >= 0 ? Lado : (int)next.Z0 + match.Sala.Value;
+                    if (side % 2 == 1) next = next.Outra;
+                }
+                Walk(me, next.Entrada + new Vector3((me.OwnerClientId % 4) * 1.4f - 2f, 0f, 1.5f), ref cmd);
+            }
             return cmd;
+        }
+
+        static readonly int Lado = int.TryParse(Config.Argument("-lado"), out int side) ? side : -1;
+        static float s_detour;
+        static int s_detourAt = -1;
+
+        /// <summary>Entra na sala sem saída e procura parede rachada na sala que acabou de limpar.</summary>
+        static bool Desvio(Jogador me, Partida match, ref Comando cmd)
+        {
+            int key = match.Sala.Value + Mundo.Qual * 100 + match.Fundo.Value * 1000;
+            if (s_detourAt != key) { s_detourAt = key; s_detour = 0f; }
+            if (Config.Flag("-reto") || (s_detour += Time.deltaTime) > 45f) return false;
+            for (int i = 0; i < Mundo.Segredos.Count; i++)
+            {
+                Segredo s = Mundo.Segredos[i];
+                if (s.Passo != match.Sala.Value - 1 || (match.Abertos.Value & 1 << 16 + i) != 0) continue;
+                if ((match.Abertos.Value & 1 << 8 + i) != 0) { Walk(me, s.Bau, ref cmd); return true; }
+                Vector3 inside = (s.Painel - s.Parede.center).normalized, stand = s.Painel + inside * 1.6f; stand.y = 0.1f;
+                if (Vector3.Distance(me.transform.position, stand) > 1.2f) { Walk(me, stand, ref cmd); return true; }
+                Quaternion want = Quaternion.LookRotation(s.Painel - me.Olho);
+                cmd.Look = new Vector2(Mathf.DeltaAngle(me.Yaw, want.eulerAngles.y), -Mathf.DeltaAngle(0f, want.eulerAngles.x) - me.Pitch) * 0.2f;
+                // Metade do tempo batendo, metade empurrando: as duas formas ficam testadas.
+                if (i % 2 == 0 && s_detour < 30f) { bool tap = Mathf.Repeat(Time.time, 1f) < 0.8f; cmd.FireHeld = tap; cmd.FireDown = tap && !s_wasHeld; cmd.FireUp = !tap && s_wasHeld; s_wasHeld = tap; }
+                else cmd.Use = true;
+                return true;
+            }
+            int dead = match.BecoLivre;
+            bool well = me.Hp.Value > me.Ficha.MaxHp * 0.45f || Jogador.Todos.Count > 1;
+            if (dead < 0 || !well || Config.Flag("-sembeco")) return false;
+            Walk(me, Mundo.Becos[dead].Centro, ref cmd);
+            return true;
         }
 
         /// <summary>Sobe o caminho primeiro, mas não deixa passar habilidade nova nem dupla.</summary>
         static int Escolha(Jogador me, Melhoria[] offer)
         {
             if (Dados.EhDupla(offer[2]) && Random.value < 0.6f) return 2;
-            if (me.Ficha.Segunda < 0 && offer[1] is Melhoria.SegundaA or Melhoria.SegundaB) return 1;
+            if (me.Ficha.Segunda < 0 && Dados.EhSegunda(offer[1])) return 1;
             return Dados.CaminhoDe(offer[0]) >= 0 || Random.value < 0.4f ? 0 : Random.Range(1, 3);
         }
 
@@ -174,7 +216,7 @@ namespace Fenda
                 default: cmd.FireHeld = fire; cmd.FireDown = fire; break;
             }
             cmd.Ability = sees && aimed && distance < (knight ? 8f : 15f) && (!knight || distance > 3f || e.Chefe);
-            cmd.Second = sees && aimed && (me.Classe != Classe.Cavaleiro && !(me.Classe == Classe.Cacadora && me.Ficha.Segunda == 1) || distance < 7f);
+            cmd.Second = sees && aimed && (me.Classe != Classe.Cavaleiro && !(me.Classe == Classe.Cacadora && me.Ficha.Segunda == 1) || distance < (me.Ficha.Segunda == 3 ? 4f : 7f));
             if (!move) return;
 
             // Corre dos avisos no chão e fica de lado, como alguém jogando de verdade.

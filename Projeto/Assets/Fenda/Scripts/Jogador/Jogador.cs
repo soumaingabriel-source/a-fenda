@@ -424,6 +424,8 @@ namespace Fenda
         float _blockSince = -10f, _nextRegen;
         public float Invulneravel { get; set; }
         public bool Imortal { get; set; }
+        /// <summary>Dano levado na luta atual, em vidas inteiras. Só serve para medir a dificuldade.</summary>
+        public float Sofrido;
 
         public void ServerPrepare(Classe classe)
         {
@@ -502,6 +504,7 @@ namespace Fenda
             Partida.Atual.ServerApanhou(this);
             if (source != null && source.Vivo) source.ServerMordeu();
             if (Todos.Count == 1) damage *= 0.75f; // sozinho ninguém divide a atenção dos inimigos
+            Sofrido += damage / Mathf.Max(1f, Ficha.MaxHp);
             if (Imortal) return true;
             Hp.Value = Mathf.Max(0f, Hp.Value - damage);
             if (push != default) PushRpc(push);

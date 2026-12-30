@@ -4,18 +4,23 @@ using UnityEngine;
 namespace Fenda
 {
     /// <summary>Os nove modelos de sala de cada mundo, as duas arenas e a sala de espera.</summary>
-    public static class Construir
+    public static partial class Construir
     {
         sealed class Obra
         {
             public Transform Root;
             public Malha M = new Malha();
-            public float Z, W, L, H;
+            public float X, Z, W, L, H;
+            /// <summary>As paredes laterais só entram no fim, quando já se sabe onde cabe uma porta.</summary>
+            public Material Parede, Chao, Teto;
+            public bool Encaixa;
+            /// <summary>Quanto de chão livre uma porta lateral precisa ter na frente. As celas da Masmorra pedem mais, para não abrir atrás da grade.</summary>
+            public float Folga;
             public System.Random R;
             public readonly List<Light> Luzes = new List<Light>();
 
             public float Rnd(float a, float b) => a + (float)R.NextDouble() * (b - a);
-            public Vector3 At(float x, float y, float z) => new Vector3(x, y, Z + z);
+            public Vector3 At(float x, float y, float z) => new Vector3(X + x, y, Z + z);
 
             /// <summary>Caixa apoiada na altura "y", centro em x,z contados a partir da entrada da sala.</summary>
             public void Box(float x, float z, float sx, float sy, float sz, Material m, float y = 0f, float yaw = 0f, bool solid = true, float pitch = 0f, float roll = 0f) =>
@@ -56,10 +61,11 @@ namespace Fenda
 
             public Sala Finish(string name, string floor)
             {
+                if (Parede != null) Laterais(this);
                 GameObject mesh = M.Finish("Paredes", Root);
                 mesh.layer = Camadas.Mundo;
                 foreach (Collider c in Root.GetComponentsInChildren<Collider>()) c.gameObject.layer = Camadas.Mundo;
-                return new Sala { Nome = name, Piso = floor, Z0 = Z, Largura = W, Comprimento = L, Partes = Root.GetComponentsInChildren<Renderer>(), Luzes = Luzes.ToArray() };
+                return new Sala { Nome = name, Piso = floor, X = X, Z0 = Z, Largura = W, Comprimento = L, Altura = H, Parede = Parede, Chao = Chao, Teto = Teto, Partes = Root.GetComponentsInChildren<Renderer>(), Luzes = Luzes.ToArray() };
             }
         }
 
@@ -85,7 +91,7 @@ namespace Fenda
 
         static Obra Start(Transform parent, string name, float z, float w, float l, float h, System.Random r)
         {
-            var o = new Obra { Root = new GameObject(name).transform, Z = z, W = w, L = l, H = h, R = r };
+            var o = new Obra { Root = new GameObject(name).transform, X = LadoX, Encaixa = LadoX == 0f, Z = z, W = w, L = l, H = h, R = r };
             o.Root.SetParent(parent, false);
             return o;
         }
@@ -94,10 +100,11 @@ namespace Fenda
         {
             float half = o.W * 0.5f;
             o.Box(0f, o.L * 0.5f, o.W + 2f, 1f, o.L, floor, -1f);
-            foreach (int s in new[] { -1, 1 }) o.Box(s * (half + Thick * 0.5f), o.L * 0.5f, Thick, o.H, o.L, wall);
+            o.Parede = wall; o.Chao = floor; o.Teto = roof ? roofMat ?? wall : null;
             // Parede da frente, alta o bastante para tapar a sala vizinha.
-            float high = 9f, side = half + Thick - Gap * 0.5f;
-            foreach (int s in new[] { -1, 1 }) o.Box(s * (Gap * 0.5f + side * 0.5f + 4f), 0f, side + 8f, high, Thick, wall);
+            // Nas bifurcações as salas ficam lado a lado, então ela vai só até a própria parede.
+            float high = 9f, side = (o.X != 0f ? half + Thick : Mathf.Max(half + Thick + 8f, 25f)) - Gap * 0.5f;
+            foreach (int s in new[] { -1, 1 }) o.Box(s * (Gap * 0.5f + side * 0.5f), 0f, side, high, Thick, wall);
             o.Box(0f, 0f, Gap, high - GapHeight, Thick, wall, GapHeight);
             if (roof) o.Box(0f, o.L * 0.5f, o.W + 2f, 0.8f, o.L, roofMat ?? wall, o.H);
         }
@@ -190,13 +197,14 @@ namespace Fenda
         public static void Antessala(Transform parent, int world)
         {
             Obra o = Start(parent, "Entrada", 0f, 12f, 14f, 6f, new System.Random(1));
-            Material wall = world == 1 ? Stone : Wall;
-            o.Box(0f, 7f, 14f, 1f, 16f, world == 1 ? Floor : Road, -1f);
+            Material wall = ParedeDe(world);
+            o.Box(0f, 7f, 14f, 1f, 16f, ChaoDe(world), -1f);
             foreach (int s in new[] { -1, 1 }) o.Box(s * 6.6f, 7f, Thick, 9f, 16f, wall);
             o.Box(0f, -0.6f, 14f, 9f, Thick, wall);
             Rachadura(o.Root, o.At(0f, 3.2f, 0.25f), 2.8f, Violet, Quaternion.identity);
             o.Lamp(o.At(0f, 3f, 2f), Violet, 40f, 14f);
             if (world == 1) { o.Torch(-6f, 2.6f, 10f, Vector3.right); o.Torch(6f, 2.6f, 10f, Vector3.left); }
+            else if (world == 3) { o.Lamp(o.At(0f, 4.4f, 10f), new Color(1f, 0.8f, 0.5f), 30f, 14f); Crate(o, -4.6f, 11f, 1.1f, Wood); Barrel(o, 4.8f, 10.6f, Lata, Iron); }
             else { o.Neon(-5.95f, 3f, 9f, new Vector3(0.08f, 0.5f, 3f), Pink, 3f, 0f, 20f); o.Neon(5.95f, 3f, 9f, new Vector3(0.08f, 0.5f, 3f), Blue, 3f, 0f, 20f); }
             o.Finish("Entrada", "pedra");
         }
@@ -207,6 +215,8 @@ namespace Fenda
         public static Sala Fazer(Transform parent, int world, int kind, float z, System.Random r) =>
             world == 1
                 ? kind switch { 0 => Patio(parent, z, r), 1 => Salao(parent, z, r), 2 => Masmorra(parent, z, r), 3 => Muralha(parent, z, r), 4 => Capela(parent, z, r), 5 => Forja(parent, z, r), 6 => Biblioteca(parent, z, r), 7 => Cemiterio(parent, z, r), 8 => Adega(parent, z, r), _ => Trono(parent, z, r) }
+                : world == 3
+                ? Ermo(parent, kind, z, r)
                 : kind switch { 0 => Rua(parent, z, r), 1 => Mercado(parent, z, r), 2 => Fabrica(parent, z, r), 3 => Telhado(parent, z, r), 4 => Estacao(parent, z, r), 5 => Garagem(parent, z, r), 6 => Boate(parent, z, r), 7 => Laboratorio(parent, z, r), 8 => FerroVelho(parent, z, r), _ => Patamar(parent, z, r) };
 
         // ---------- castelo ----------
@@ -262,6 +272,7 @@ namespace Fenda
         static Sala Masmorra(Transform p, float z, System.Random r)
         {
             Obra o = Start(p, "Masmorra", z, 28f, 30f, 6f, r);
+            o.Folga = 5.4f;
             Material dark = Mats.Var("castelo_parede", new Color(0.62f, 0.6f, 0.66f), 0.4f, 0.9f);
             Shell(o, dark, Mats.Var("castelo_chao", new Color(0.68f, 0.66f, 0.7f), 0.35f, 0.9f), true, dark);
             foreach (int s in new[] { -1, 1 })
@@ -768,11 +779,18 @@ namespace Fenda
         {
             Obra o = Start(parent, "Horizonte", 0f, 0f, 0f, 0f, r);
             var sky = new Malha();
-            for (float z = -20f; z < end + 40f; z += world == 1 ? 26f : 13f)
+            for (float z = -20f; z < end + 40f; z += world == 2 ? 13f : 26f)
                 foreach (int s in new[] { -1, 1 })
                 {
-                    float x = s * o.Rnd(world == 1 ? 42f : 36f, 78f);
-                    if (world == 1)
+                    float x = s * o.Rnd(world == 1 ? 47f : world == 3 ? 58f : 46f, 86f);
+                    if (world == 3)
+                    {
+                        // Mesas de pedra em degraus, e um ou outro moinho parado.
+                        float h = o.Rnd(12f, 30f), w = o.Rnd(12f, 24f);
+                        for (int i = 0; i < 3; i++) sky.Column(new Vector3(x + o.Rnd(-1f, 1f), -4f + h * 0.33f * i, z + o.Rnd(-1f, 1f)), w * (0.62f - i * 0.1f), h * 0.36f, i == 1 ? Rocha2 : Rocha, 9, false);
+                        if (o.R.Next(3) == 0) Moinho(o, new Vector3(s * 45f, 0f, z + 8f), 13f);
+                    }
+                    else if (world == 1)
                     {
                         float h = o.Rnd(13f, 30f), w = o.Rnd(5f, 9f);
                         sky.Column(new Vector3(x, -4f, z), w * 0.5f, h, Stone2, 10, false);

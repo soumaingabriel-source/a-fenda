@@ -17,17 +17,21 @@ namespace Fenda
             new Item("tombo", "Primeiro tombo", "Termine uma run, do jeito que der."),
             new Item("rei", "Cabeça a prêmio", "Derrote o Rei sem Cabeça."),
             new Item("guindaste", "Peso morto", "Derrote o Guindaste."),
+            new Item("escorpiao", "Inseticida", "Derrote o Escorpião."),
             new Item("fechou", "Fechado para balanço", "Feche a Fenda."),
             new Item("fundo", "Mais embaixo", "Escolha ir mais fundo e chegue lá."),
             new Item("fundo3", "Fundo do poço", "Chegue ao fundo 3."),
-            new Item("dificil", "Casca grossa", "Derrote o Guindaste no Difícil."),
-            new Item("pesadelo", "Insônia", "Derrote o Guindaste no Pesadelo."),
+            new Item("dificil", "Casca grossa", "Derrote o Escorpião no Difícil."),
+            new Item("pesadelo", "Insônia", "Derrote o Escorpião no Pesadelo."),
             new Item("combo15", "Sem respirar", "20 abates seguidos."),
             new Item("combo40", "Linha de produção", "80 abates seguidos."),
             new Item("nivel4", "Especialista", "Leve um caminho até o nível 4."),
             new Item("reliquias", "Acumulador", "Tenha 8 relíquias na mesma run."),
             new Item("pacto", "Li e concordo", "Aceite o Pacto ruim."),
             new Item("desafios", "Exibido", "Cumpra 25 desafios."),
+            new Item("segredo", "Amigo do gnomo", "Abra uma sala secreta."),
+            new Item("beco", "Beco com saída", "Vença uma emboscada."),
+            new Item("raiva", "Persona non grata", "Deixe a Fenda no nível \"A Fenda te odeia\"."),
             new Item("abates1000", "Cinco mil e um esqueletos", "5.000 abates somando todas as runs."),
             new Item("pontos", "Um quarto de milhão", "Faça 250.000 pontos numa run."),
             new Item("classes", "Crise de identidade", "Termine uma run com cada classe."),
@@ -39,7 +43,9 @@ namespace Fenda
         static Item s_now;
         static float s_since;
 
-        static string FilePath => Config.Argument("-config") is string test ? test + ".conquistas.json" : Path.Combine(Application.persistentDataPath, "conquistas.json");
+        static string FilePath => Config.Argument("-config") is string test ? test + ".conquistas.json" : Path.Combine(Ranking.Pasta, "conquistas.json");
+        /// <summary>Onde a 0.3.0 guardava: serve de ponto de partida na primeira vez.</summary>
+        static string Antigo => Path.Combine(Application.persistentDataPath, "conquistas.json");
 
         static Arquivo F
         {
@@ -47,7 +53,8 @@ namespace Fenda
             {
                 if (s_file != null) return s_file;
                 s_file = new Arquivo();
-                try { if (File.Exists(FilePath)) JsonUtility.FromJsonOverwrite(File.ReadAllText(FilePath), s_file); }
+                string from = File.Exists(FilePath) || Config.Argument("-config") != null ? FilePath : Antigo;
+                try { if (File.Exists(from)) JsonUtility.FromJsonOverwrite(File.ReadAllText(from), s_file); }
                 catch (Exception e) { Debug.LogWarning($"Conquistas ilegíveis, começando de novo: {e.Message}"); s_file = new Arquivo(); }
                 s_file.feitas ??= new List<string>();
                 return s_file;
@@ -59,7 +66,7 @@ namespace Fenda
 
         static void Salvar()
         {
-            try { File.WriteAllText(FilePath, JsonUtility.ToJson(F, true)); }
+            try { Directory.CreateDirectory(Path.GetDirectoryName(FilePath)); File.WriteAllText(FilePath, JsonUtility.ToJson(F, true)); }
             catch (Exception e) { Debug.LogWarning($"Não deu para salvar as conquistas: {e.Message}"); }
         }
 
@@ -102,16 +109,28 @@ namespace Fenda
         {
             if (!Vale) return;
             if (world == 2) Ganha("rei");
+            if (world == 3) Ganha("guindaste");
             F.fundo = Mathf.Max(F.fundo, deep);
             if (deep >= 1) Ganha("fundo");
             if (deep >= 3) Ganha("fundo3");
         }
 
-        /// <summary>O Guindaste caiu.</summary>
+        /// <summary>Alguma coisa abriu no mapa: sala sem saída, parede falsa ou baú.</summary>
+        public static void Abriu(int before, int now)
+        {
+            if (!Vale) return;
+            int fresh = now & ~before;
+            if ((fresh & 0xFF) != 0) Ganha("beco");
+            if ((fresh & 0xFF0000) != 0) Ganha("segredo");
+        }
+
+        public static void Raiva(int level) { if (Vale && level >= Ameaca.Nome.Length - 1) Ganha("raiva"); }
+
+        /// <summary>O Escorpião caiu.</summary>
         public static void Fechou()
         {
             if (!Vale) return;
-            Ganha("guindaste");
+            Ganha("escorpiao");
             if (Partida.Atual.Perigo.Value >= 1) Ganha("dificil");
             if (Partida.Atual.Perigo.Value >= 2) Ganha("pesadelo");
         }

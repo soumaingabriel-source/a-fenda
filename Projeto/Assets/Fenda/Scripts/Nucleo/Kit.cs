@@ -316,11 +316,18 @@ namespace Fenda
 
         readonly Dictionary<Material, Lote> _lots = new Dictionary<Material, Lote>();
         readonly Lote _solid = new Lote();
+        /// <summary>O lugar que cada caixa ocupa, para saber onde ainda cabe uma porta.</summary>
+        public readonly List<Bounds> Ocupado = new List<Bounds>();
 
         public void Box(Vector3 center, Vector3 size, Material material, bool solid = true, Vector3 turn = default)
         {
             Quaternion q = Quaternion.Euler(turn);
             Vector3 h = size * 0.5f;
+            if (solid)
+            {
+                Vector3 x = q * Vector3.right * h.x, y = q * Vector3.up * h.y, z = q * Vector3.forward * h.z;
+                Ocupado.Add(new Bounds(center, 2f * new Vector3(Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x), Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y), Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z))));
+            }
             for (int axis = 0; axis < 3; axis++)
                 for (int s = -1; s <= 1; s += 2)
                 {
@@ -354,6 +361,7 @@ namespace Fenda
 
         public void Column(Vector3 foot, float radius, float height, Material material, int sides = 10, bool solid = true)
         {
+            if (solid) Ocupado.Add(new Bounds(foot + Vector3.up * height * 0.5f, new Vector3(radius * 2.4f, height, radius * 2.4f)));
             for (int i = 0; i < sides; i++)
             {
                 float a = (i + 0.5f) * 360f / sides, half = radius * Mathf.Tan(Mathf.PI / sides);

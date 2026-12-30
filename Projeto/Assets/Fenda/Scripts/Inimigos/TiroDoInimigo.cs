@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Fenda
 {
-    public enum TiroTipo : byte { Virote, Laser }
+    public enum TiroTipo : byte { Virote, Laser, Machado, Bala }
 
     /// <summary>Tiro de inimigo. A cópia do host confere os jogadores; as outras só voam e somem ao bater.</summary>
     public sealed class TiroDoInimigo : MonoBehaviour
@@ -13,18 +13,33 @@ namespace Fenda
         Inimigo _by;
         bool _server;
         Jogador _reflected;
+        Transform _spin;
 
         public static void Criar(Inimigo by, TiroTipo kind, Vector3 from, Vector3 velocity, float damage, bool server)
         {
             var shot = new GameObject("TiroInimigo").AddComponent<TiroDoInimigo>();
             shot._by = by; shot._kind = kind; shot._velocity = velocity; shot._damage = damage; shot._server = server;
             shot.transform.SetPositionAndRotation(from, Quaternion.LookRotation(velocity));
-            Color c = kind == TiroTipo.Virote ? new Color(1f, 0.4f, 0.1f) : new Color(1f, 0.2f, 0.65f);
+            Color c = kind switch { TiroTipo.Virote => new Color(1f, 0.4f, 0.1f), TiroTipo.Machado => new Color(1f, 0.75f, 0.45f), TiroTipo.Bala => new Color(1f, 0.7f, 0.2f), _ => new Color(1f, 0.2f, 0.65f) };
             if (kind == TiroTipo.Virote)
             {
                 Kit.Tube(shot.transform, Vector3.zero, 0.018f, 0.7f, Mats.Var("castelo_madeira", Color.white, 2f), new Vector3(90f, 0f, 0f), 1f, 6);
                 Kit.Tube(shot.transform, Vector3.forward * 0.4f, 0.045f, 0.14f, Mats.Glow(c, 3f), new Vector3(90f, 0f, 0f), 0.02f, 6);
                 Sfx.At(from, ProceduralAudio.Bolt2(), 0.6f, 40f);
+            }
+            else if (kind == TiroTipo.Machado)
+            {
+                shot._spin = Kit.Group(shot.transform, "Machado");
+                Kit.Tube(shot._spin, Vector3.zero, 0.03f, 0.7f, Mats.Var("castelo_madeira", Color.white, 2f), default, 1f, 6);
+                Kit.Box(shot._spin, new Vector3(0f, 0.24f, 0.14f), new Vector3(0.05f, 0.3f, 0.3f), Mats.Var("arma_metal", Color.white, 2f));
+                Kit.Box(shot._spin, new Vector3(0f, 0.24f, 0.3f), new Vector3(0.03f, 0.36f, 0.05f), Mats.Glow(c, 2f));
+                Sfx.At(from, ProceduralAudio.Swing(1), 0.7f, 35f, 0.8f);
+            }
+            else if (kind == TiroTipo.Bala)
+            {
+                Kit.Ball(shot.transform, Vector3.zero, new Vector3(0.16f, 0.16f, 0.5f), Mats.Glow(c, 5f));
+                Sfx.At(from, ProceduralAudio.Bolt2(), 0.6f, 50f, 1.5f);
+                Fx.Flash(from, c, 9f, 7f, 0.06f);
             }
             else
             {
@@ -41,6 +56,7 @@ namespace Fenda
         void Update()
         {
             float dt = Time.deltaTime;
+            if (_spin != null) _spin.Rotate(1100f * dt, 0f, 0f, Space.Self);
             _life -= dt;
             Vector3 from = transform.position, step = _velocity * dt;
             if (_life <= 0f || step.sqrMagnitude < 1e-8f) { if (_life <= 0f) Destroy(gameObject); return; }

@@ -71,6 +71,7 @@ namespace Fenda.EditorTools
             }
             Sky("ceu_castelo", new Color(0.3f, 0.26f, 0.5f), new Color(1f, 0.52f, 0.24f), new Color(0.42f, 0.22f, 0.16f), new Color(1f, 0.62f, 0.25f), 0.1f, 0.75f);
             Sky("ceu_cidade", new Color(0.05f, 0.04f, 0.2f), new Color(0.42f, 0.14f, 0.55f), new Color(0.08f, 0.04f, 0.16f), new Color(1f, 0.25f, 0.6f), 0.9f, 0.5f);
+            Sky("ceu_ermo", new Color(0.05f, 0.48f, 0.78f), new Color(0.72f, 0.88f, 0.86f), new Color(0.66f, 0.5f, 0.34f), new Color(1f, 0.82f, 0.45f), 0f, 0.6f);
             Sky("ceu_fenda", new Color(0.07f, 0.03f, 0.2f), new Color(0.32f, 0.12f, 0.5f), new Color(0.05f, 0.02f, 0.12f), new Color(0.45f, 0.3f, 1f), 1f, 0.8f);
         }
 
@@ -78,6 +79,8 @@ namespace Fenda.EditorTools
         static void Comic()
         {
             Material ink = Asset("tela_quadrinho", "Fenda/Quadrinho");
+            ink.SetFloat("_Traco", 2.4f); ink.SetFloat("_Degraus", 0.8f); ink.SetFloat("_Hachura", 0.75f); ink.SetFloat("_Riscos", 0.6f); ink.SetFloat("_Cor", 1.12f);
+            EditorUtility.SetDirty(ink);
             const string path = "Assets/Settings/PC_Renderer.asset";
             var data = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.UniversalRendererData>(path);
             var pass = data.rendererFeatures.Find(f => f is UnityEngine.Rendering.Universal.FullScreenPassRendererFeature) as UnityEngine.Rendering.Universal.FullScreenPassRendererFeature;
@@ -234,7 +237,7 @@ namespace Fenda.EditorTools
             config.EnableSceneManagement = false;
             config.ConnectionApproval = true;
             config.TickRate = 30;
-            config.ProtocolVersion = 3; // aumente quando a rede mudar: versões diferentes não se conectam
+            config.ProtocolVersion = 4; // aumente quando a rede mudar: versões diferentes não se conectam
             config.PlayerPrefab = null;
             config.ForceSamePrefabs = true;
             config.Prefabs ??= new NetworkPrefabs();
@@ -276,6 +279,9 @@ namespace Fenda.EditorTools
 
         /// <summary>Linha de comando: refaz materiais, prefabs e cena e já gera a build de teste.</summary>
         public static void RapidoEBuild() { Rapido(); BuildTeste(); }
+
+        /// <summary>Linha de comando: refaz tudo, texturas também, e gera a build de teste.</summary>
+        public static void TudoETeste() { Tudo(); BuildTeste(); }
 
         static void Build(string file, bool development)
         {

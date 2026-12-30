@@ -15,7 +15,7 @@ namespace Fenda.EditorTools
     {
         public const string Folder = "Assets/Fenda/Animacoes/", Characters = "Assets/Fenda/Resources/Personagens/";
         public const string ControllerPath = Folder + "Humanoide.controller";
-        public static readonly string[] Keys = { "visitante", "pistoleiro", "cavaleiro", "soldado", "cacadora", "esqueleto", "besteiro", "brutamontes", "rei" };
+        public static readonly string[] Keys = { "visitante", "pistoleiro", "cavaleiro", "soldado", "cacadora", "esqueleto", "besteiro", "brutamontes", "rei", "saqueador", "bandoleiro", "xerife" };
 
         // Esqueleto de 1,80 m em pose T, com os ossos alinhados aos eixos.
         public static readonly (string Bone, string Parent, Vector3 At)[] Rest =

@@ -102,6 +102,7 @@ namespace Fenda
                     Sfx.Flat(ProceduralAudio.Pin(), 0.6f, 0.8f);
                     return true;
                 }
+                case Classe.Pistoleiro when F.Segunda >= 2: P.AtacarRpc(Aviso(P.transform.position)); break;
                 case Classe.Pistoleiro:
                     _duel.Clear(); // com o Eco dá para usar de novo antes de o primeiro duelo acabar
                     foreach (Inimigo e in Inimigo.Todos)
@@ -121,9 +122,9 @@ namespace Fenda
                     _leap = 0f;
                     Sfx.Flat(ProceduralAudio.Dash(), 0.8f, 0.75f);
                     return true;
-                case Classe.Cavaleiro: P.AtacarRpc(Aviso(P.transform.position)); break;
-                case Classe.Soldado when !first: P.AtacarRpc(Aviso(Mundo.NoChao(P.transform.position + P.Frente * 1.2f))); break;
-                case Classe.Cacadora when !first: P.AtacarRpc(Aviso(P.transform.position)); break;
+                case Classe.Cavaleiro when F.Segunda != 2: P.AtacarRpc(Aviso(P.transform.position)); break;
+                case Classe.Soldado when F.Segunda == 1: P.AtacarRpc(Aviso(Mundo.NoChao(P.transform.position + P.Frente * 1.2f))); break;
+                case Classe.Cacadora when F.Segunda is 1 or 2: P.AtacarRpc(Aviso(P.transform.position)); break;
                 default: // Ataque aéreo e chuva de flechas caem onde a mira está.
                 {
                     Vector3 at = Physics.Raycast(Cam.position, Cam.forward, out RaycastHit hit, 45f, Camadas.Tiro, QueryTriggerInteraction.Collide) ? hit.point - Cam.forward * 0.4f : Cam.position + Cam.forward * 18f;

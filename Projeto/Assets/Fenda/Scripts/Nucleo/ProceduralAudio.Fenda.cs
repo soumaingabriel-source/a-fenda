@@ -70,7 +70,7 @@ namespace Fenda
         public static AudioClip Splat() => Build("Molhado", 0.35f, (t, noise, low) => low * Mathf.Exp(-t * 15f) * 2.6f + (noise - low) * Mathf.Exp(-t * 34f) * 0.35f, 0.12f);
         public static AudioClip Bubble() => Build("Bolhas", 0.7f, (t, noise, low) => Mathf.Sin(t * Tau * (280f + 160f * Mathf.Sin(t * 34f))) * 0.22f * Hump(t, 0.7f) + low * 0.6f * Hump(t, 0.7f), 0.1f);
 
-        /// <summary>Ambiente contínuo de cada mundo: 0 saguão, 1 castelo, 2 cidade.</summary>
+        /// <summary>Ambiente contínuo de cada mundo: 0 saguão, 1 castelo, 2 cidade, 3 deserto.</summary>
         public static AudioClip Ambience(int world) => Build("Ambiente" + world, 8f, (t, noise, low) =>
         {
             float loop = Mathf.Clamp01(t * 2f) * Mathf.Clamp01((8f - t) * 2f); // o corte do laço fica no silêncio
@@ -79,16 +79,32 @@ namespace Fenda
             {
                 1 => low * 1.1f * (0.6f + 0.4f * Mathf.Sin(w * 0.25f)) + (Mathf.Sin(w * 55f) + Mathf.Sin(w * 82.5f) * 0.6f) * 0.07f,
                 2 => (Saw(t, 55f) + Saw(t, 55.25f)) * 0.035f + low * 0.7f + Mathf.Sin(w * 440f) * 0.012f * Mathf.Max(0f, Mathf.Sin(w * 0.5f)),
+                3 => low * 1.7f * (0.45f + 0.55f * Mathf.Sin(w * 0.125f) * Mathf.Sin(w * 0.375f + 1f)) + Mathf.Sin(w * (590f + 6f * Mathf.Sin(w * 0.5f))) * 0.012f * Mathf.Max(0f, Mathf.Sin(w * 0.25f)),
                 _ => (Mathf.Sin(w * 65.5f) + Mathf.Sin(w * 98f) * 0.7f + Mathf.Sin(w * 131.25f) * 0.4f * Mathf.Sin(w * 0.25f)) * 0.08f + low * 0.5f
             };
             return body * loop;
         }, 0.02f);
 
-        static readonly float[] CastleBass = { 55f, 55f, 65.41f, 49f }, CityBass = { 55f, 65.41f, 43.65f, 49f };
+        static readonly float[] CastleBass = { 55f, 55f, 65.41f, 49f }, CityBass = { 55f, 65.41f, 43.65f, 49f }, DesertBass = { 55f, 49f, 43.65f, 41.2f };
         static readonly int[] CastleTune = { 0, -1, 3, -1, 7, -1, 5, 3, 0, -1, -1, 3, 2, -1, -1, -1 }, CityTune = { 0, 7, 12, 7, 3, 7, 10, 7, 0, 7, 12, 15, 10, 7, 3, 7 };
+        static readonly int[] DesertTune = { 0, 5, 0, 5, 0, -1, -1, -1, 0, 5, 0, 5, -4, -1, -2, -1 };
 
-        /// <summary>Música de luta em laço: tambores no Castelo, sintetizador na Cidade.</summary>
-        public static AudioClip Music(int world) => Build("Musica" + world, world == 2 ? 7.5f : 8f, (t, noise, low) =>
+        /// <summary>Deserto: galope, violão de cordas graves e um assobio que ninguém sabe de onde vem.</summary>
+        static AudioClip MusicDesert() => Build("Musica3", 8.4210526f, (t, noise, low) =>
+        {
+            const float beat = 0.52631579f;
+            int bar = (int)(t / (beat * 4f)) % 4, half = (int)(t / (beat * 0.5f)), step = half % 16, note = DesertTune[step];
+            float inBeat = Mathf.Repeat(t, beat), root = DesertBass[bar], quarter = beat * 0.25f, inQuarter = Mathf.Repeat(t, quarter);
+            int hoof = (int)(t / quarter) % 4;
+            float gallop = hoof == 1 ? 0f : (Mathf.Sin(Tau * (hoof == 0 ? 62f : 96f) * inQuarter) * Mathf.Exp(-inQuarter * 30f) + (noise - low) * Mathf.Exp(-inQuarter * 90f) * 0.25f) * (hoof == 0 ? 0.55f : 0.3f);
+            float pluck = root * 2f * (hoof == 0 ? 1f : hoof == 2 ? 1.5f : 2f), twang = Saw(t, pluck) * Mathf.Exp(-inQuarter * 14f) * 0.13f + Tri(t, pluck * 2f) * Mathf.Exp(-inQuarter * 9f) * 0.08f;
+            float clap = (int)(t / beat) % 2 == 1 ? (noise - low) * Mathf.Exp(-inBeat * 28f) * 0.2f : 0f;
+            float inHalf = Mathf.Repeat(t, beat * 0.5f), whistle = note == -1 ? 0f : Mathf.Sin(Tau * (root * 16f * Mathf.Pow(2f, note / 12f) * t + 0.35f * Mathf.Sin(t * 34f))) * 0.075f * Mathf.Clamp01(inHalf * 40f) * Mathf.Exp(-inHalf * 2.4f);
+            return (gallop + twang + clap + whistle + Mathf.Sin(Tau * root * t) * 0.09f) * 0.8f;
+        }, 0.08f);
+
+        /// <summary>Música de luta em laço: tambores no Castelo, sintetizador na Cidade, galope no Deserto.</summary>
+        public static AudioClip Music(int world) => world == 3 ? MusicDesert() : Build("Musica" + world, world == 2 ? 7.5f : 8f, (t, noise, low) =>
         {
             float beat = world == 2 ? 0.46875f : 0.5f;
             int bar = (int)(t / (beat * 4f)) % 4, half = (int)(t / (beat * 0.5f));
