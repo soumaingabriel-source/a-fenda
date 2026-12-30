@@ -7,7 +7,7 @@ namespace Fenda
     public enum FxKind : byte
     {
         Ricochet, Explosion, Nuke, Shockwave, EnergyShock, Blood, BloodBoom, PoisonBoom, Lightning, Pierce, Rail, Heal, Revive, Spawn, MachineSpawn,
-        Smash, HeadBoom, Mark, Fire, Block, Parry, Missile, Turret, Bomb, Rift
+        Smash, HeadBoom, Mark, Fire, Block, Parry, Missile, Turret, Bomb, Rift, Smoke, Shout
     }
 
     /// <summary>Partículas, rastros, clarões, ondas e avisos no chão. Tudo só visual. Partículas adaptadas do Exile.</summary>
@@ -362,6 +362,17 @@ namespace Fenda
                 case FxKind.Nuke:
                     Boom(a, s, new Color(1f, 0.6f, 0.15f), true);
                     for (int i = 0; i < 26; i++) Dust(a + Vector3.up * i * s * 0.05f, Vector3.up, new Color(0.9f, 0.4f, 0.15f, 0.7f), 1, s * (i > 18 ? 0.9f : 0.4f), 1.5f);
+                    break;
+                case FxKind.Smoke:
+                    for (int i = 0; i < 34; i++) Dust(a + new Vector3(Random.Range(-0.6f, 0.6f), Random.Range(0f, 1.2f), Random.Range(-0.6f, 0.6f)) * s, Vector3.up, new Color(0.75f, 0.75f, 0.82f, 0.7f), 2, s * 0.45f, 0.8f);
+                    Ring(a + Vector3.up * 0.15f, 0.3f, s, new Color(0.8f, 0.8f, 0.9f, 0.7f), 0.4f, 0.15f);
+                    Sfx.At(a, ProceduralAudio.Hiss(), 0.7f, 45f, 1.4f);
+                    break;
+                case FxKind.Shout:
+                    for (int i = 0; i < 3; i++) Ring(a + Vector3.up * (0.2f + i * 0.7f), 0.3f, s * (1f - i * 0.2f), new Color(1f, 0.8f, 0.3f, 0.9f), 0.45f + i * 0.1f, 0.16f);
+                    Flash(a + Vector3.up, Gold, 40f, s * 2f, 0.25f);
+                    ShakeAt(a, 0.5f, s * 3f);
+                    Sfx.At(a, ProceduralAudio.Roar(), 0.7f, 60f, 1.5f);
                     break;
                 case FxKind.Bomb: Boom(a, s, new Color(1f, 0.35f, 0.6f)); break;
                 case FxKind.Missile: Boom(a, s, new Color(1f, 0.3f, 0.15f)); break;

@@ -30,6 +30,10 @@ namespace Fenda
             m.Left = Kit.Group(m.Root, "Esquerda");
             switch (c)
             {
+                case Classe.Pistoleiro when path == Dados.CaminhoDaArma: m.Escopeta(); break;
+                case Classe.Cavaleiro when path == Dados.CaminhoDaArma: m.LancaEscudo(); break;
+                case Classe.Soldado when path == Dados.CaminhoDaArma: m.LancaChamas(); break;
+                case Classe.Cacadora when path == Dados.CaminhoDaArma: m.Facas(); break;
                 case Classe.Pistoleiro: m.Revolveres(); break;
                 case Classe.Cavaleiro: m.EspadaEscudo(); break;
                 case Classe.Soldado: m.Fuzil(); break;
@@ -65,6 +69,107 @@ namespace Fenda
             Kit.Tube(fore, Vector3.forward * (0.05f + len * 0.5f), 0.052f, len, sleeve, new Vector3(90f, 0f, 0f), 1.35f);
             Kit.Tube(fore, Vector3.forward * 0.075f, 0.062f, 0.05f, trim, new Vector3(90f, 0f, 0f));
             Kit.Tube(fore, Vector3.forward * (len * 0.6f), 0.07f, 0.045f, trim, new Vector3(90f, 0f, 0f));
+        }
+
+        // ---------- armas do quarto caminho ----------
+
+        void Escopeta()
+        {
+            Transform g = Right;
+            bool cannon = _level >= 4, hot = _level >= 3;
+            Material steel = Metal(0.8f), dark = Metal(0.4f), wood = Leather(new Color(0.55f, 0.28f, 0.14f));
+            float fat = 1f + (_level - 1) * 0.14f + (cannon ? 0.35f : 0f), len = 0.42f;
+            Kit.Box(g, new Vector3(0f, 0f, 0f), new Vector3(0.062f, 0.085f, 0.2f), dark);
+            Kit.Box(g, new Vector3(0f, -0.035f, -0.2f), new Vector3(0.046f, 0.095f, 0.26f), wood, new Vector3(9f, 0f, 0f));
+            Kit.Box(g, new Vector3(0f, -0.085f, -0.07f), new Vector3(0.036f, 0.1f, 0.045f), wood, new Vector3(20f, 0f, 0f));
+            foreach (int s in new[] { -1, 1 })
+            {
+                Kit.Tube(g, new Vector3(s * 0.023f * fat, 0.02f, 0.1f + len * 0.5f), 0.023f * fat, len, steel, new Vector3(90f, 0f, 0f), cannon ? 1.6f : 1f);
+                Kit.Tube(g, new Vector3(s * 0.023f * fat, 0.02f, 0.101f + len), 0.017f * fat * (cannon ? 1.6f : 1f), 0.004f, hot ? Mats.Glow(Fx.Fire, 4f) : Mats.Flat(Color.black), new Vector3(90f, 0f, 0f));
+                Kit.Box(g, new Vector3(s * 0.02f, 0.055f, -0.07f), new Vector3(0.012f, 0.03f, 0.016f), steel, new Vector3(-30f, 0f, 0f));
+            }
+            Kit.Box(g, new Vector3(0f, -0.02f * fat, 0.27f), new Vector3(0.07f * fat, 0.045f, 0.2f), wood);
+            for (int i = 0; i < _level; i++) Kit.Box(g, new Vector3(0f, 0.02f, 0.16f + i * 0.085f), new Vector3(0.1f * fat, 0.055f * fat, 0.016f), hot ? Mats.Glow(Fx.Fire, 1.8f) : Gold);
+            if (_level >= 2) for (int i = 0; i < 4; i++) Kit.Tube(g, new Vector3(0.042f, 0.01f, -0.06f + i * 0.036f), 0.012f, 0.06f, Mats.Flat(new Color(0.75f, 0.1f, 0.07f)), default, 1f, 8);
+            if (cannon) Light(g, Fx.Fire, 2f, 3f);
+            Muzzle = Kit.Group(g, "Boca", new Vector3(0f, 0.02f, 0.14f + len));
+            Arm(g, new Vector3(0f, -0.085f, -0.065f), new Vector3(0.16f, -0.32f, -0.5f));
+            Arm(g, new Vector3(0f, -0.055f, 0.27f), new Vector3(-0.28f, -0.32f, -0.2f));
+        }
+
+        void LancaEscudo()
+        {
+            LancaVisual(Right, _level);
+            Arm(Right, new Vector3(0f, 0f, -0.03f), new Vector3(0.1f, -0.3f, -0.45f));
+            if (_level >= 4) Light(Right, Fx.Energy, 2.2f, 4f);
+            Escudo(0);
+        }
+
+        /// <summary>Lança com a mão na origem e a ponta em +Z.</summary>
+        public static void LancaVisual(Transform root, int level)
+        {
+            bool storm = level >= 4;
+            Material shaft = Leather(new Color(0.42f, 0.24f, 0.14f)), tip = storm ? Mats.Glow(Fx.Energy, 2.8f) : Metal(1.2f, 0.1f);
+            Kit.Tube(root, Vector3.forward * 0.3f, 0.019f, 1.9f, shaft, new Vector3(90f, 0f, 0f), 1f, 8);
+            Kit.Tube(root, Vector3.forward * -0.66f, 0.028f, 0.1f, Gold, new Vector3(-90f, 0f, 0f), 0.3f, 8);
+            foreach (float z in new[] { -0.1f, 0.1f, 1.12f }) Kit.Tube(root, Vector3.forward * z, 0.026f, 0.035f, Gold, new Vector3(90f, 0f, 0f), 1f, 8);
+            Kit.Tube(root, Vector3.forward * 1.2f, 0.034f, 0.14f, Metal(0.7f), new Vector3(90f, 0f, 0f), 0.6f, 8);
+            Kit.Blade(root, Vector3.forward * 1.22f, 0.1f + level * 0.022f, 0.035f, 0.36f + level * 0.05f, tip);
+            // Uma ponta de lado a cada nível, até virar tridente do trovão.
+            if (level >= 2) foreach (int s in new[] { -1, 1 }) Kit.Blade(root, new Vector3(s * 0.045f, 0f, 1.18f), 0.05f + level * 0.008f, 0.025f, 0.2f + level * 0.045f, tip, new Vector3(0f, s * (storm ? 22f : 42f), 0f));
+            if (level >= 3) foreach (int s in new[] { -1, 1 }) Kit.Box(root, new Vector3(s * 0.035f, -0.09f, 1.02f), new Vector3(0.05f, 0.2f, 0.008f), Mats.Var("castelo_tecido", new Color(1f, 0.3f, 0.22f), 1f), new Vector3(12f, 0f, s * 14f));
+            if (storm) for (int i = 0; i < 4; i++) Kit.Tube(root, Vector3.forward * (0.3f + i * 0.2f), 0.03f, 0.03f, Mats.Glow(Fx.Energy, 3f), new Vector3(90f, 0f, 0f), 1f, 8);
+        }
+
+        void LancaChamas()
+        {
+            Transform g = Right;
+            bool blue = _level >= 3;
+            Color fire = blue ? new Color(0.3f, 0.6f, 1f) : Fx.Fire;
+            Material body = Metal(0.5f, 0.6f), green = Mats.Var("arma_metal", new Color(0.4f, 0.52f, 0.32f), 2f, 0.7f), red = Mats.Var("arma_metal", new Color(0.85f, 0.2f, 0.13f), 2f, 0.5f), grip = Leather(new Color(0.2f, 0.22f, 0.2f));
+            float fat = 1f + (_level - 1) * 0.12f, len = 0.38f + _level * 0.03f;
+            Kit.Box(g, Vector3.zero, new Vector3(0.06f, 0.075f, 0.26f), green);
+            Kit.Box(g, new Vector3(0f, -0.09f, -0.09f), new Vector3(0.038f, 0.12f, 0.05f), grip, new Vector3(18f, 0f, 0f));
+            foreach (int s in _level >= 2 ? new[] { -1, 1 } : new[] { 1 })
+            {
+                Kit.Tube(g, new Vector3(s * 0.075f, -0.035f, -0.06f), 0.045f * fat, 0.26f, red, new Vector3(90f, 0f, 0f), 1f, 12);
+                Kit.Ball(g, new Vector3(s * 0.075f, -0.035f, 0.07f), 0.085f * fat, red);
+                Kit.Box(g, new Vector3(s * 0.075f, 0.012f, -0.06f), new Vector3(0.012f, 0.006f, 0.16f), Mats.Glow(fire, 2.5f));
+            }
+            Kit.Tube(g, new Vector3(0f, 0.01f, 0.13f + len * 0.5f), 0.024f * fat, len, body, new Vector3(90f, 0f, 0f));
+            for (int i = 0; i < 4; i++) Kit.Tube(g, new Vector3(0f, 0.01f, 0.2f + i * 0.07f), 0.032f * fat, 0.016f, i % 2 == 0 ? body : Metal(0.85f), new Vector3(90f, 0f, 0f));
+            Kit.Tube(g, new Vector3(0f, 0.01f, 0.15f + len), 0.032f * fat, 0.09f, Metal(0.7f), new Vector3(90f, 0f, 0f), 1.5f);
+            Kit.Ball(g, new Vector3(0f, -0.04f, 0.19f + len), 0.03f, Mats.Glow(fire, 5f));
+            Kit.Tube(g, new Vector3(0f, -0.045f, 0.12f + len), 0.006f, 0.16f, body, new Vector3(90f, 0f, 0f), 1f, 6);
+            if (_level >= 4)
+            {
+                // Focinho de dragão: dentes em volta da boca e dois chifres.
+                for (int i = 0; i < 8; i++) Kit.Tube(g, new Vector3(0f, 0.01f, 0.21f + len) + Quaternion.Euler(0f, 0f, i * 45f) * Vector3.up * 0.065f, 0.012f, 0.07f, Mats.Flat(new Color(0.95f, 0.9f, 0.78f)), new Vector3(90f, 0f, 0f), 0.05f, 5);
+                foreach (int s in new[] { -1, 1 }) { Kit.Tube(g, new Vector3(s * 0.05f, 0.09f, 0.08f + len), 0.016f, 0.16f, Mats.Flat(new Color(0.9f, 0.8f, 0.6f)), new Vector3(-50f, s * 16f, 0f), 0.05f, 6); Kit.Ball(g, new Vector3(s * 0.045f, 0.055f, 0.13f + len), 0.026f, Mats.Glow(new Color(1f, 0.85f, 0.2f), 5f)); }
+            }
+            Light(g, fire, 0.9f + _level * 0.3f, 3f);
+            Muzzle = Kit.Group(g, "Boca", new Vector3(0f, 0.01f, 0.24f + len));
+            Arm(g, new Vector3(0f, -0.09f, -0.085f), new Vector3(0.16f, -0.32f, -0.5f));
+            Arm(g, new Vector3(-0.01f, -0.045f, 0.24f), new Vector3(-0.28f, -0.32f, -0.2f));
+        }
+
+        void Facas()
+        {
+            int each = _level >= 4 ? 3 : _level >= 2 ? 2 : 1;
+            foreach (Transform hand in new[] { Right, Left })
+            {
+                for (int i = 0; i < each; i++) FacaVisual(Kit.Group(hand, "Faca", new Vector3(0f, 0.01f, 0.02f), new Vector3(0f, (i - (each - 1) * 0.5f) * 22f, 0f)), _level);
+                Arm(hand, Vector3.zero, new Vector3(hand == Right ? 0.16f : -0.16f, -0.3f, -0.45f));
+                if (_level >= 4) Light(hand, new Color(1f, 0.3f, 0.45f), 1f, 2.5f);
+            }
+        }
+
+        /// <summary>Faca de arremesso com a ponta em +Z.</summary>
+        public static void FacaVisual(Transform root, int level)
+        {
+            Material blade = level >= 4 ? Mats.Glow(new Color(1f, 0.3f, 0.45f), 2.4f) : Metal(1.2f, 0.1f);
+            Kit.Tube(root, Vector3.back * 0.02f, 0.013f, 0.13f, Leather(new Color(0.4f, 0.16f, 0.12f)), new Vector3(90f, 0f, 0f), 1f, 6);
+            Kit.Blade(root, Vector3.forward * 0.045f, 0.05f + level * 0.004f, 0.014f, 0.24f, blade);
         }
 
         // ---------- Pistoleiro ----------
@@ -144,7 +249,13 @@ namespace Fenda
             if (energy == 4) { for (int i = 0; i < 3; i++) Orbit.Add(Kit.Blade(Right, Vector3.zero, 0.07f, 0.02f, 0.42f, Mats.Glow(Fx.Energy, 3f))); Light(Right, Fx.Energy, 2.4f, 4f); }
             Arm(Right, new Vector3(0f, -0.005f, -0.03f), new Vector3(0.12f, -0.3f, -0.42f));
 
-            // Escudo, virado para +Z.
+            Escudo(wall);
+        }
+
+        /// <summary>Escudo, virado para +Z.</summary>
+        void Escudo(int wall)
+        {
+            Material steel = Metal(1.15f, 0.12f);
             float size = wall switch { 1 => 1.12f, 2 => 1.28f, 3 => 1.5f, 4 => 2.05f, _ => 1f };
             Material face = wall >= 4 ? Mats.Var("castelo_madeira", new Color(0.9f, 0.7f, 0.5f), 1.5f) : Mats.Var("arma_metal", new Color(0.35f, 0.5f, 0.95f), 2f, 0.4f);
             Transform shield = Kit.Group(Left, "Escudo");
@@ -355,12 +466,16 @@ namespace Fenda
                 case Classe.Cavaleiro:
                 {
                     Vector3 fore = body.DirecaoDaMao;
-                    Right.SetPositionAndRotation(right, Quaternion.LookRotation((fore * 0.7f + facing * Vector3.up * 0.55f).normalized, facing * Vector3.right));
+                    if (_path == Dados.CaminhoDaArma) Right.SetPositionAndRotation(right, aim);
+                    else Right.SetPositionAndRotation(right, Quaternion.LookRotation((fore * 0.7f + facing * Vector3.up * 0.55f).normalized, facing * Vector3.right));
                     Left.SetPositionAndRotation(left + facing * new Vector3(0f, 0f, 0.1f), facing * Quaternion.Euler(0f, blocking ? 0f : -35f, 0f));
                     if (Dome != null) Dome.gameObject.SetActive(blocking);
                     break;
                 }
-                case Classe.Cacadora: Left.SetPositionAndRotation(left, aim); break;
+                case Classe.Cacadora:
+                    Left.SetPositionAndRotation(left, aim);
+                    if (_path == Dados.CaminhoDaArma) Right.SetPositionAndRotation(right, aim);
+                    break;
                 default:
                     Right.SetPositionAndRotation(right + aim * new Vector3(0f, 0.08f, 0.06f), aim);
                     if (Left.childCount > 0) Left.SetPositionAndRotation(left + aim * new Vector3(0f, 0.08f, 0.06f), aim);

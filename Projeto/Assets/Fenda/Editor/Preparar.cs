@@ -166,6 +166,7 @@ namespace Fenda.EditorTools
             config.EnableSceneManagement = false;
             config.ConnectionApproval = true;
             config.TickRate = 30;
+            config.ProtocolVersion = 2; // aumente quando a rede mudar: versões diferentes não se conectam
             config.PlayerPrefab = null;
             config.ForceSamePrefabs = true;
             config.Prefabs ??= new NetworkPrefabs();

@@ -7,7 +7,7 @@ namespace Fenda
     public struct Comando
     {
         public Vector2 Move, Look;
-        public bool Jump, Dash, FireDown, FireHeld, FireUp, AltHeld, AltDown, Reload, Ability, Use;
+        public bool Jump, Dash, FireDown, FireHeld, FireUp, AltHeld, AltDown, Reload, Ability, Second, Use;
     }
 
     public static class Entrada
@@ -48,6 +48,7 @@ namespace Fenda
                 AltDown = mouse.rightButton.wasPressedThisFrame,
                 Reload = keys.rKey.wasPressedThisFrame,
                 Ability = keys.qKey.wasPressedThisFrame,
+                Second = keys.fKey.wasPressedThisFrame,
                 Use = keys.eKey.isPressed
             };
         }

@@ -29,7 +29,7 @@ namespace Fenda.EditorTools
                 return (max, bad);
             }
             int wrong = 0;
-            for (int c = 0; c < 4; c++) for (int p = 0; p < 3; p++) for (int l = 1; l <= 4; l++)
+            for (int c = 0; c < 4; c++) for (int p = 0; p < Dados.Caminhos; p++) for (int l = 1; l <= 4; l++)
             {
                 ModeloArma gun = Make(c, p, l, cam.transform);
                 gun.Root.localPosition = new Vector3(0f, -0.1f, 0.3f);

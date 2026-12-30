@@ -13,11 +13,15 @@ namespace Fenda
         protected Visor V => P.Visor;
         protected Transform Cam => P.Cam.transform;
         Vector2 _kickWanted, _kickBack;
-        float _cooldown;
+        float _cooldown, _second;
 
         protected Arma(Jogador p) => P = p;
 
-        public static Arma Para(Jogador p) => p.Classe switch
+        public static Arma Para(Jogador p) => p.Ficha.ArmaNova ? p.Classe switch
+        {
+            Classe.Pistoleiro => new Escopeta(p), Classe.Cavaleiro => new Lanca(p), Classe.Soldado => new LancaChamas(p), _ => new Facas(p)
+        }
+        : p.Classe switch
         {
             Classe.Pistoleiro => new Revolver(p), Classe.Cavaleiro => new Espada(p), Classe.Soldado => new FuzilDoSoldado(p), _ => new Arco(p)
         };
@@ -30,6 +34,8 @@ namespace Fenda
         public virtual float Recarregando => 0f;
         public float HabilidadeTotal => Dados.RecargaDaHabilidade[(int)P.Classe] * F.Cooldown;
         public float HabilidadeEm => Mathf.Max(0f, _cooldown);
+        public float SegundaTotal => F.Segunda < 0 ? 1f : Dados.RecargaDaSegunda[(int)P.Classe, F.Segunda] * F.Cooldown;
+        public float SegundaEm => Mathf.Max(0f, _second);
         public virtual void OnBuild() { }
 
         public void Tick(in Comando cmd, float dt)
@@ -37,6 +43,118 @@ namespace Fenda
             _cooldown -= dt;
             Step(cmd, dt);
             if (cmd.Ability && _cooldown <= 0f && Habilidade()) _cooldown = HabilidadeTotal;
+            _second -= dt;
+            if (cmd.Second && _second <= 0f && F.Segunda >= 0 && Segunda()) _second = SegundaTotal;
+            Duelo(dt);
+            Salto(dt);
+        }
+
+        // ---------- habilidades que servem para mais de uma arma ----------
+
+        protected bool Cargas()
+        {
+            int count = F.Is(2) ? 2 : 1;
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 velocity = Quaternion.Euler(0f, (i - (count - 1) * 0.5f) * 14f, 0f) * Cam.forward * 17f + Vector3.up * 3f, from = Cam.position + Cam.forward * 0.4f;
+                Projetil.Granada(P, from, velocity, true);
+                P.MostrarRpc(Ataque.Carga, from, velocity, 0f);
+            }
+            if (F.Is(2, 2)) P.AtacarRpc(new Golpe { Tipo = Ataque.Torretas, Origem = Cam.position, Direcao = P.Frente, Fim = Mundo.NoChao(P.transform.position + P.Frente * 2f) });
+            Sfx.Flat(ProceduralAudio.Pin(), 0.6f);
+            return true;
+        }
+
+        protected bool PoeArmadilha()
+        {
+            Vector3 aim = Cam.position + Cam.forward * 9f;
+            if (Physics.Raycast(Cam.position, Cam.forward, out RaycastHit hit, 11f, Camadas.Solido)) aim = hit.point - Cam.forward * 0.6f;
+            P.AtacarRpc(new Golpe { Tipo = Ataque.Armadilha, Origem = Cam.position, Direcao = P.Frente, Fim = Mundo.NoChao(aim) });
+            Sfx.Flat(ProceduralAudio.Snap(), 0.5f, 0.8f);
+            return true;
+        }
+
+        // ---------- habilidade da tecla F ----------
+
+        readonly List<Inimigo> _duel = new List<Inimigo>();
+        float _duelNext, _leap = -1f;
+
+        bool Segunda()
+        {
+            Golpe Aviso(Vector3 at) => new Golpe { Tipo = Ataque.Segunda, Origem = Cam.position, Direcao = P.Frente, Fim = at };
+            bool first = F.Segunda == 0;
+            switch (P.Classe)
+            {
+                case Classe.Pistoleiro when first:
+                {
+                    Vector3 from = Cam.position + Cam.forward * 0.4f, velocity = Cam.forward * 16f + Vector3.up * 3.5f;
+                    Projetil.Dinamite(P, from, velocity, true);
+                    P.MostrarRpc(Ataque.Dinamite, from, velocity, 0f);
+                    Sfx.Flat(ProceduralAudio.Pin(), 0.6f, 0.8f);
+                    return true;
+                }
+                case Classe.Pistoleiro:
+                    foreach (Inimigo e in Inimigo.Todos)
+                        if (e.Vivo && Vector3.Angle(Cam.forward, e.Centro - Cam.position) < 55f && !Physics.Linecast(Cam.position, e.Centro, Camadas.Solido)) _duel.Add(e);
+                    if (_duel.Count == 0) return false;
+                    _duel.Sort((a, b) => Vector3.Angle(Cam.forward, a.Centro - Cam.position).CompareTo(Vector3.Angle(Cam.forward, b.Centro - Cam.position)));
+                    int most = 5 + F.SegundaNivel;
+                    if (_duel.Count > most) _duel.RemoveRange(most, _duel.Count - most);
+                    while (_duel.Count < 3) _duel.Add(_duel[0]); // poucos alvos: repete no mesmo
+                    foreach (Inimigo e in _duel) Fx.Ring(e.Centro, 1.2f, 0.3f, new Color(1f, 0.25f, 0.15f, 1f), 0.35f, 0.18f, -Cam.forward);
+                    _duelNext = 0.25f;
+                    Sfx.Flat(ProceduralAudio.Ready(), 0.6f, 0.7f);
+                    return true;
+                case Classe.Cavaleiro when first:
+                    if (!P.Move.Grounded) return false;
+                    P.Move.Push(P.Frente * 12f + Vector3.up * 8.6f);
+                    _leap = 0f;
+                    Sfx.Flat(ProceduralAudio.Dash(), 0.8f, 0.75f);
+                    return true;
+                case Classe.Cavaleiro: P.AtacarRpc(Aviso(P.transform.position)); break;
+                case Classe.Soldado when !first: P.AtacarRpc(Aviso(Mundo.NoChao(P.transform.position + P.Frente * 1.2f))); break;
+                case Classe.Cacadora when !first: P.AtacarRpc(Aviso(P.transform.position)); break;
+                default: // Ataque aéreo e chuva de flechas caem onde a mira está.
+                {
+                    Vector3 at = Physics.Raycast(Cam.position, Cam.forward, out RaycastHit hit, 45f, Camadas.Tiro, QueryTriggerInteraction.Collide) ? hit.point - Cam.forward * 0.4f : Cam.position + Cam.forward * 18f;
+                    P.AtacarRpc(Aviso(Mundo.NoChao(at)));
+                    Sfx.Flat(ProceduralAudio.RadioTick(), 0.8f);
+                    break;
+                }
+            }
+            P.MostrarRpc(Ataque.Segunda, Cam.position, Cam.forward, 0f);
+            return true;
+        }
+
+        void Duelo(float dt)
+        {
+            if (_duel.Count == 0) return;
+            _duelNext -= dt;
+            if (_duelNext > 0f) return;
+            _duelNext = 0.09f;
+            Inimigo e = _duel[0];
+            _duel.RemoveAt(0);
+            if (e == null || !e.Vivo || !P.Vivo) return;
+            Vector3 from = V.M?.Muzzle != null ? V.M.Muzzle.position : Cam.position, to = e.Centro;
+            Fx.Line(from, to, new Color(1f, 0.3f, 0.15f, 1f), 0.07f, 0.25f);
+            Fx.Burst(to, new Color(1f, 0.4f, 0.15f), 8, 3f, 0.2f);
+            Sfx.Shot("Revolver", from, true, 1.1f, 0.85f);
+            V.Kick(0.7f);
+            Fx.Shake(0.2f);
+            P.AtacarRpc(new Golpe { Tipo = Ataque.Duelo, Origem = Cam.position, Direcao = (to - Cam.position).normalized, Fim = to, Acertos = new[] { new Acerto { Alvo = e.NetworkObjectId, Ponto = to, Marcas = Acerto.Fraco } } });
+            P.MostrarRpc(Ataque.Duelo, from, to, 0f);
+        }
+
+        void Salto(float dt)
+        {
+            if (_leap < 0f) return;
+            _leap += dt;
+            if (!P.Vivo || _leap > 4f) { _leap = -1f; return; }
+            if (_leap < 0.2f || !P.Move.Grounded) return;
+            _leap = -1f;
+            P.AtacarRpc(new Golpe { Tipo = Ataque.Segunda, Origem = Cam.position, Direcao = P.Frente, Fim = P.transform.position + Vector3.up * 0.1f });
+            P.MostrarRpc(Ataque.Segunda, Cam.position, Cam.forward, 0f);
+            Fx.Shake(0.9f);
         }
 
         protected abstract void Step(in Comando cmd, float dt);
@@ -143,6 +261,33 @@ namespace Fenda
                     body.Play("Tiro");
                     break;
                 case Ataque.Carga: Projetil.Granada(p, a, b, false); body.Play("Golpe1"); break;
+                case Ataque.Dinamite: Projetil.Dinamite(p, a, b, false); body.Play("Golpe1"); break;
+                case Ataque.Escopeta:
+                    Escopeta.Leque(f, muzzle, b);
+                    Sfx.Shot("FuzilDePrecisao", muzzle, false, 0.9f, 0.62f);
+                    body.Play("Tiro");
+                    break;
+                case Ataque.Duelo:
+                    Fx.Line(muzzle, b, new Color(1f, 0.3f, 0.15f, 1f), 0.07f, 0.25f);
+                    Sfx.Shot("Revolver", muzzle, false, 1f, 0.85f);
+                    body.Play("Tiro");
+                    break;
+                case Ataque.Estocada:
+                    Lanca.Risco(f, a, (b - a).normalized);
+                    body.Play("Tiro");
+                    Sfx.At(p.Peito, ProceduralAudio.Swing(0), 0.6f, 45f, 1.2f);
+                    break;
+                case Ataque.LancaVoa: Projetil.Lanca(p, a, b, carga, false); body.Play("Golpe3"); break;
+                case Ataque.Faca:
+                    Projetil.Leque(p, a, b, (int)carga / 100, carga % 100f, false);
+                    Sfx.At(a, ProceduralAudio.Swing(0), 0.35f, 30f, 1.6f);
+                    body.Play("Tiro");
+                    break;
+                case Ataque.Chama:
+                    LancaChamas.Jato(f, muzzle, (b - muzzle).normalized, carga, 16);
+                    Sfx.At(muzzle, ProceduralAudio.Flame(), 0.45f, 40f, Random.Range(0.9f, 1.1f));
+                    break;
+                case Ataque.Segunda: body.Play(p.Classe == Classe.Cavaleiro ? "Golpe3" : "Golpe1"); break;
             }
         }
 
@@ -276,30 +421,79 @@ namespace Fenda
         }
     }
 
-    public sealed class Espada : Arma
+    /// <summary>O que o Cavaleiro faz com qualquer arma: bloquear e investir com o escudo.</summary>
+    public abstract class ComEscudo : Arma
+    {
+        protected float Bash;
+        protected bool Blocking;
+        Vector3 _bashDirection;
+        readonly HashSet<ulong> _bashed = new HashSet<ulong>();
+
+        protected ComEscudo(Jogador p) : base(p) { }
+
+        /// <summary>Larga o golpe que estava no meio.</summary>
+        protected abstract void Larga();
+
+        protected void Bloqueia(bool want, float dt)
+        {
+            Blocking = want;
+            V.BlockT = Mathf.MoveTowards(V.BlockT, want ? 1f : 0f, dt * 9f);
+            V.BashT = 0f;
+        }
+
+        protected override bool Habilidade()
+        {
+            Bash = 0.42f;
+            Larga();
+            _bashed.Clear();
+            _bashDirection = P.Frente;
+            Sfx.Flat(ProceduralAudio.Dash(), 0.8f, 0.7f);
+            P.MostrarRpc(Ataque.Investida, P.Peito, P.Frente, 0f);
+            return true;
+        }
+
+        protected void Bate(float dt)
+        {
+            Bash -= dt;
+            V.BashT = 1f;
+            V.Swing = -1;
+            P.Move.Forced = Bash > 0f ? _bashDirection * 19f : Vector3.zero;
+            var hits = new List<Acerto>();
+            foreach (Inimigo e in Inimigo.Todos)
+            {
+                Vector3 to = e.Centro - P.Peito;
+                if (!e.Vivo || _bashed.Contains(e.NetworkObjectId) || to.magnitude > 2f + e.Raio || Vector3.Dot(to, _bashDirection) < 0f) continue;
+                _bashed.Add(e.NetworkObjectId);
+                hits.Add(new Acerto { Alvo = e.NetworkObjectId, Ponto = e.Centro - to.normalized * e.Raio });
+            }
+            if (hits.Count == 0) return;
+            P.AtacarRpc(new Golpe { Tipo = Ataque.Investida, Origem = P.Peito, Direcao = _bashDirection, Fim = P.Peito, Acertos = hits.ToArray() });
+            V.Kick(0.8f, true);
+            Fx.Shake(0.6f);
+            Sfx.Flat(ProceduralAudio.Clang(), 0.6f, 0.8f);
+        }
+    }
+
+    public sealed class Espada : ComEscudo
     {
         static readonly float[] Seconds = { 0.36f, 0.34f, 0.48f, 0.55f };
         const float ChargeSeconds = 0.75f;
         int _step = -1, _nextStep;
-        float _t, _sinceSwing, _held, _charge, _bash;
-        bool _queued, _hitDone, _blocking, _ready;
-        Vector3 _bashDirection;
-        readonly HashSet<ulong> _bashed = new HashSet<ulong>();
+        float _t, _sinceSwing, _held, _charge;
+        bool _queued, _hitDone, _ready;
 
         public Espada(Jogador p) : base(p) { }
 
-        public override Pose Flags => (_blocking ? Pose.Bloqueando : 0) | (_bash > 0f ? Pose.Investindo : 0) | (_charge > 0f ? Pose.Carregando : 0);
-        public override float MoveScale => _blocking ? 0.55f : _charge > 0f ? 0.75f : 1f;
+        public override Pose Flags => (Blocking ? Pose.Bloqueando : 0) | (Bash > 0f ? Pose.Investindo : 0) | (_charge > 0f ? Pose.Carregando : 0);
+        public override float MoveScale => Blocking ? 0.55f : _charge > 0f ? 0.75f : 1f;
         public override float Carga => _charge;
 
         protected override void Step(in Comando cmd, float dt)
         {
             if (V.Frozen) return; // parada no acerto
-            if (_bash > 0f) { Bate(dt); return; }
+            if (Bash > 0f) { Bate(dt); return; }
             _sinceSwing += dt;
-            _blocking = cmd.AltHeld && _step < 0 && _charge <= 0f;
-            V.BlockT = Mathf.MoveTowards(V.BlockT, _blocking ? 1f : 0f, dt * 9f);
-            V.BashT = 0f;
+            Bloqueia(cmd.AltHeld && _step < 0 && _charge <= 0f, dt);
 
             if (_step >= 0)
             {
@@ -319,8 +513,8 @@ namespace Fenda
             V.Swing = -1;
             if (_sinceSwing > 0.7f) _nextStep = 0;
             // Um toque golpeia na hora; continuar segurando carrega o golpe forte.
-            if (cmd.FireDown && !_blocking) { _held = 0f; Comeca(_nextStep); return; }
-            if (cmd.FireHeld && !_blocking)
+            if (cmd.FireDown && !Blocking) { _held = 0f; Comeca(_nextStep); return; }
+            if (cmd.FireHeld && !Blocking)
             {
                 _held += dt;
                 if (_held > 0.08f)
@@ -418,38 +612,7 @@ namespace Fenda
             Sfx.Flat(ProceduralAudio.EnergyWave(), 0.4f, 1.15f - size * 0.12f);
         }
 
-        protected override bool Habilidade()
-        {
-            _bash = 0.42f;
-            _step = -1;
-            _charge = 0f;
-            _bashed.Clear();
-            _bashDirection = P.Frente;
-            Sfx.Flat(ProceduralAudio.Dash(), 0.8f, 0.7f);
-            P.MostrarRpc(Ataque.Investida, P.Peito, P.Frente, 0f);
-            return true;
-        }
-
-        void Bate(float dt)
-        {
-            _bash -= dt;
-            V.BashT = 1f;
-            V.Swing = -1;
-            P.Move.Forced = _bash > 0f ? _bashDirection * 19f : Vector3.zero;
-            var hits = new List<Acerto>();
-            foreach (Inimigo e in Inimigo.Todos)
-            {
-                Vector3 to = e.Centro - P.Peito;
-                if (!e.Vivo || _bashed.Contains(e.NetworkObjectId) || to.magnitude > 2f + e.Raio || Vector3.Dot(to, _bashDirection) < 0f) continue;
-                _bashed.Add(e.NetworkObjectId);
-                hits.Add(new Acerto { Alvo = e.NetworkObjectId, Ponto = e.Centro - to.normalized * e.Raio });
-            }
-            if (hits.Count == 0) return;
-            P.AtacarRpc(new Golpe { Tipo = Ataque.Investida, Origem = P.Peito, Direcao = _bashDirection, Fim = P.Peito, Acertos = hits.ToArray() });
-            V.Kick(0.8f, true);
-            Fx.Shake(0.6f);
-            Sfx.Flat(ProceduralAudio.Clang(), 0.6f, 0.8f);
-        }
+        protected override void Larga() { _step = -1; _charge = 0f; }
     }
 
     public sealed class FuzilDoSoldado : Arma
@@ -530,19 +693,7 @@ namespace Fenda
             P.MostrarRpc(kind, muzzle, end, 0f);
         }
 
-        protected override bool Habilidade()
-        {
-            int count = F.Is(2) ? 2 : 1;
-            for (int i = 0; i < count; i++)
-            {
-                Vector3 velocity = Quaternion.Euler(0f, (i - (count - 1) * 0.5f) * 14f, 0f) * Cam.forward * 17f + Vector3.up * 3f, from = Cam.position + Cam.forward * 0.4f;
-                Projetil.Granada(P, from, velocity, true);
-                P.MostrarRpc(Ataque.Carga, from, velocity, 0f);
-            }
-            if (F.Is(2, 2)) P.AtacarRpc(new Golpe { Tipo = Ataque.Torretas, Origem = Cam.position, Direcao = P.Frente, Fim = Mundo.NoChao(P.transform.position + P.Frente * 2f) });
-            Sfx.Flat(ProceduralAudio.Pin(), 0.6f);
-            return true;
-        }
+        protected override bool Habilidade() => Cargas();
     }
 
     public sealed class Arco : Arma
@@ -598,13 +749,6 @@ namespace Fenda
             _next = 0.24f * F.Cooldown;
         }
 
-        protected override bool Habilidade()
-        {
-            Vector3 aim = Cam.position + Cam.forward * 9f;
-            if (Physics.Raycast(Cam.position, Cam.forward, out RaycastHit hit, 11f, Camadas.Solido)) aim = hit.point - Cam.forward * 0.6f;
-            P.AtacarRpc(new Golpe { Tipo = Ataque.Armadilha, Origem = Cam.position, Direcao = P.Frente, Fim = Mundo.NoChao(aim) });
-            Sfx.Flat(ProceduralAudio.Snap(), 0.5f, 0.8f);
-            return true;
-        }
+        protected override bool Habilidade() => PoeArmadilha();
     }
 }

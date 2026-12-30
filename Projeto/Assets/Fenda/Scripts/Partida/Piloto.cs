@@ -41,7 +41,7 @@ namespace Fenda
             if (phase == Fase.Recompensa && me.Escolhendo.Value && match.MinhaOferta != null)
             {
                 s_pick += Time.deltaTime;
-                if (s_pick > 1f) { s_pick = 0f; me.EscolherRpc(me.Ficha.Path < 0 ? (Path >= 0 ? Path : Random.Range(0, 3)) : match.MinhaOferta[2] >= Melhoria.DuplaMarca && Random.value < 0.6f ? 2 : 0); }
+                if (s_pick > 1f) { s_pick = 0f; me.EscolherRpc(me.Ficha.Path < 0 ? (Path >= 0 ? Path : Random.Range(0, Dados.Caminhos)) : Escolha(me, match.MinhaOferta)); }
                 return cmd;
             }
             if (phase == Fase.Votacao && match.MeuVoto < 0) { match.MeuVoto = Random.Range(0, 3); me.VotarRpc(match.MeuVoto); return cmd; }
@@ -73,6 +73,14 @@ namespace Fenda
             return cmd;
         }
 
+        /// <summary>Sobe o caminho primeiro, mas não deixa passar habilidade nova nem dupla.</summary>
+        static int Escolha(Jogador me, Melhoria[] offer)
+        {
+            if (Dados.EhDupla(offer[2]) && Random.value < 0.6f) return 2;
+            if (me.Ficha.Segunda < 0 && offer[1] is Melhoria.SegundaA or Melhoria.SegundaB) return 1;
+            return Dados.CaminhoDe(offer[0]) >= 0 || Random.value < 0.4f ? 0 : Random.Range(1, 3);
+        }
+
         static Inimigo Target(Jogador me)
         {
             Inimigo best = null;
@@ -97,14 +105,17 @@ namespace Fenda
             Alvo weak = e.Zonas.Find(z => z != null && z.Fraco);
             if (weak != null && (e.Chefe || Mathf.Repeat(Time.time, 3f) < 1.2f) && !Physics.Linecast(me.Olho, weak.transform.position, Camadas.Solido)) aim = weak.transform.position;
             float distance = Vector3.Distance(me.Peito, e.Centro) - e.Raio;
-            if (me.Classe == Classe.Cacadora) aim += Vector3.up * distance * 0.018f;
+            bool swapped = me.Ficha.ArmaNova;
+            if (me.Classe == Classe.Cacadora && !swapped) aim += Vector3.up * distance * 0.018f;
             Quaternion want = Quaternion.LookRotation(aim - me.Olho);
             float yaw = Mathf.DeltaAngle(me.Yaw, want.eulerAngles.y), pitch = -Mathf.DeltaAngle(0f, want.eulerAngles.x) - me.Pitch;
             float turn = 1f - Mathf.Exp(-13f * Time.deltaTime);
             cmd.Look = new Vector2(Mathf.Clamp(yaw * turn, -9f, 9f), Mathf.Clamp(pitch * turn, -7f, 7f));
-            bool aimed = Mathf.Abs(yaw) < (knight ? 30f : 5f) && Mathf.Abs(pitch) < (knight ? 40f : 6f);
+            bool aimed = Mathf.Abs(yaw) < (knight ? 30f : swapped && me.Classe == Classe.Soldado ? 14f : 5f) && Mathf.Abs(pitch) < (knight ? 40f : 6f);
 
-            bool reach = knight ? distance < 2.6f && Mathf.Abs(e.Centro.y - me.Peito.y) < 3.4f : sees;
+            // Lança, escopeta e lança-chamas têm cada um o seu alcance.
+            float arm = swapped ? me.Classe switch { Classe.Cavaleiro => 4f, Classe.Soldado => 6.5f, Classe.Pistoleiro => 13f, _ => 30f } : 99f;
+            bool reach = knight ? distance < (swapped ? arm : 2.6f) && Mathf.Abs(e.Centro.y - me.Peito.y) < 3.4f : sees && distance < arm;
             bool fire = reach && aimed;
             switch (me.Classe)
             {
@@ -112,6 +123,10 @@ namespace Fenda
                     cmd.FireHeld = fire;
                     cmd.FireDown = fire && Time.time > s_block;
                     if (cmd.FireDown) s_block = Time.time + 0.2f;
+                    break;
+                case Classe.Cacadora when swapped:
+                    cmd.FireHeld = fire;
+                    cmd.AltDown = fire && distance < 9f;
                     break;
                 case Classe.Cacadora:
                     cmd.FireHeld = sees && (me.Arma == null || me.Arma.Carga < 0.97f || !aimed);
@@ -125,19 +140,27 @@ namespace Fenda
                     cmd.AltDown = guard && Mathf.Repeat(Time.time, 3.4f) < Time.deltaTime * 1.5f;
                     bool ranged = me.Ficha.Is(1, 2) && sees && aimed && distance < 16f;
                     cmd.FireHeld = false;
+                    if (swapped && !guard && !fire && sees && aimed && distance < 20f)
+                    {
+                        // Longe: carrega e arremessa a lança.
+                        cmd.FireHeld = me.Arma.Carga < 0.97f;
+                        cmd.AltHeld = cmd.AltDown = false;
+                        break;
+                    }
                     if (!guard && (fire || ranged) && Time.time > s_block) { cmd.FireDown = true; cmd.FireUp = true; s_block = Time.time + 0.12f; }
                     break;
                 default: cmd.FireHeld = fire; cmd.FireDown = fire; break;
             }
             cmd.Ability = sees && aimed && distance < (knight ? 8f : 15f) && (!knight || distance > 3f || e.Chefe);
+            cmd.Second = sees && aimed && (me.Classe != Classe.Cavaleiro && !(me.Classe == Classe.Cacadora && me.Ficha.Segunda == 1) || distance < 7f);
             if (!move) return;
 
             // Corre dos avisos no chão e fica de lado, como alguém jogando de verdade.
             if (Time.time > s_strafeAt) { s_strafeAt = Time.time + Random.Range(0.7f, 1.8f); s_strafe = Random.value < 0.5f ? -1f : 1f; }
-            float near = knight ? 1.6f : e.Chefe ? 11f : 8f;
+            float near = knight ? (swapped ? 2.8f : 1.6f) : swapped && me.Classe != Classe.Cacadora ? arm * 0.6f : e.Chefe ? 11f : 8f;
             Vector3 flat = e.transform.position - me.transform.position; flat.y = 0f; flat.Normalize();
             Vector3 way;
-            if (!sees && !knight || distance > near + (knight ? 0.6f : 7f)) way = Route(me, e.Kind == Bicho.Drone ? Mundo.NoChao(e.transform.position) : e.transform.position);
+            if (!sees && !knight || distance > near + (knight ? 0.6f : Mathf.Min(7f, arm * 0.35f))) way = Route(me, e.Kind == Bicho.Drone ? Mundo.NoChao(e.transform.position) : e.transform.position);
             else way = (Vector3.Cross(Vector3.up, flat) * s_strafe + (distance < near * 0.7f && !knight ? -flat : Vector3.zero)).normalized;
             if (Fx.PerigoEm(me.transform.position, out Vector3 away)) { way = away; if (Time.time > s_dash) { s_dash = Time.time + 1.4f; cmd.Dash = true; } }
             if (e.Kind == Bicho.Guindaste && Random.value < Time.deltaTime * 1.1f) cmd.Jump = true;

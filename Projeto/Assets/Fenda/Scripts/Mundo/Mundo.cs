@@ -21,7 +21,7 @@ namespace Fenda
     /// <summary>O cenário atual, igual em todos os computadores porque nasce da mesma semente.</summary>
     public static class Mundo
     {
-        public const int SalasPorMundo = 4;
+        public const int SalasPorMundo = 7, Modelos = 9;
         public static int Qual { get; private set; } = -1;
         public static readonly List<Sala> Salas = new List<Sala>();
         static readonly List<Porta> Portas = new List<Porta>();
@@ -58,8 +58,9 @@ namespace Fenda
             else
             {
                 var random = new System.Random(seed);
-                var order = new List<int> { 0, 1, 2, 3, 4, 5 };
-                for (int i = 0; i < 6; i++) { int j = random.Next(i, 6); (order[i], order[j]) = (order[j], order[i]); }
+                var order = new List<int>();
+                for (int i = 0; i < Modelos; i++) order.Add(i);
+                for (int i = 0; i < Modelos; i++) { int j = random.Next(i, Modelos); (order[i], order[j]) = (order[j], order[i]); }
                 string fixedRooms = Config.Argument("-salas"); // para os testes: ex. -salas 0123
                 float z = 14f;
                 for (int i = 0; i < SalasPorMundo; i++)
@@ -69,7 +70,7 @@ namespace Fenda
                     Salas.Add(room);
                     z += room.Comprimento;
                 }
-                Salas.Add(Construir.Fazer(s_root, world, 6, z, random));
+                Salas.Add(Construir.Fazer(s_root, world, Construir.Arena, z, random));
                 Construir.Antessala(s_root, world);
                 for (int i = 0; i < Salas.Count; i++) Portas.Add(Porta.Criar(s_root, world, Salas[i].Z0, i));
                 Construir.Horizonte(s_root, world, z + Salas[SalasPorMundo].Comprimento, random);
@@ -95,7 +96,7 @@ namespace Fenda
             // Porta não entra: ela abre e fecha sem refazer o mapa.
             sources.RemoveAll(s => s.component != null && s.component.gameObject.layer == Camadas.Porta);
             NavMeshBuildSettings settings = NavMesh.GetSettingsByID(0);
-            NavMeshData data = NavMeshBuilder.BuildNavMeshData(settings, sources, new Bounds(new Vector3(0f, 5f, 110f), new Vector3(90f, 40f, 280f)), Vector3.zero, Quaternion.identity);
+            NavMeshData data = NavMeshBuilder.BuildNavMeshData(settings, sources, new Bounds(new Vector3(0f, 5f, 165f), new Vector3(90f, 40f, 390f)), Vector3.zero, Quaternion.identity);
             s_nav = NavMesh.AddNavMeshData(data);
         }
 

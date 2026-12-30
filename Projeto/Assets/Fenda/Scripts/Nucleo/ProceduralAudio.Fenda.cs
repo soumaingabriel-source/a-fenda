@@ -10,6 +10,9 @@ namespace Fenda
         static float Saw(float t, float freq) => Mathf.Repeat(t * freq, 1f) * 2f - 1f;
         static float Hump(float t, float length) => Mathf.Sin(Mathf.Clamp01(t / length) * Mathf.PI);
 
+        /// <summary>Sopro grave do lança-chamas.</summary>
+        public static AudioClip Flame() => Build("Chama", 0.5f, (t, noise, low) => (low * 2.6f + (noise - low) * 0.12f) * Hump(t, 0.5f) * (0.85f + 0.15f * Mathf.Sin(t * 90f)), 0.12f);
+
         // Espada
         public static AudioClip Swing(int step) => Build("Golpe" + step, 0.26f + step * 0.04f, (t, noise, low) => (low * 1.9f + (noise - low) * 0.10f) * Mathf.Pow(Hump(t, 0.2f + step * 0.04f), 2f) * 0.85f, 0.16f - step * 0.035f);
         public static AudioClip Slash() => Build("Corte", 0.5f, (t, noise, low) =>

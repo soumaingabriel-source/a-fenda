@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Fenda
 {
-    /// <summary>Os seis modelos de sala de cada mundo, as duas arenas e a sala de espera.</summary>
+    /// <summary>Os nove modelos de sala de cada mundo, as duas arenas e a sala de espera.</summary>
     public static class Construir
     {
         sealed class Obra
@@ -201,10 +201,13 @@ namespace Fenda
             o.Finish("Entrada", "pedra");
         }
 
+        /// <summary>Passado no lugar do modelo, pede a arena do chefe.</summary>
+        public const int Arena = -1;
+
         public static Sala Fazer(Transform parent, int world, int kind, float z, System.Random r) =>
             world == 1
-                ? kind switch { 0 => Patio(parent, z, r), 1 => Salao(parent, z, r), 2 => Masmorra(parent, z, r), 3 => Muralha(parent, z, r), 4 => Capela(parent, z, r), 5 => Forja(parent, z, r), _ => Trono(parent, z, r) }
-                : kind switch { 0 => Rua(parent, z, r), 1 => Mercado(parent, z, r), 2 => Fabrica(parent, z, r), 3 => Telhado(parent, z, r), 4 => Estacao(parent, z, r), 5 => Garagem(parent, z, r), _ => Patamar(parent, z, r) };
+                ? kind switch { 0 => Patio(parent, z, r), 1 => Salao(parent, z, r), 2 => Masmorra(parent, z, r), 3 => Muralha(parent, z, r), 4 => Capela(parent, z, r), 5 => Forja(parent, z, r), 6 => Biblioteca(parent, z, r), 7 => Cemiterio(parent, z, r), 8 => Adega(parent, z, r), _ => Trono(parent, z, r) }
+                : kind switch { 0 => Rua(parent, z, r), 1 => Mercado(parent, z, r), 2 => Fabrica(parent, z, r), 3 => Telhado(parent, z, r), 4 => Estacao(parent, z, r), 5 => Garagem(parent, z, r), 6 => Boate(parent, z, r), 7 => Laboratorio(parent, z, r), 8 => FerroVelho(parent, z, r), _ => Patamar(parent, z, r) };
 
         // ---------- castelo ----------
 
@@ -344,6 +347,116 @@ namespace Fenda
             o.Box(0f, 15f, 4f, 0.55f, 1.6f, Stone2); o.Box(0f, 15f, 3.4f, 0.06f, 1f, lava, 0.55f, 0f, false);
             Crate(o, -3f, 5.4f, 1.2f, Wood); Crate(o, 9.6f, 6.5f, 1.3f, Wood2); Barrel(o, -9.8f, 7f, Wood, Iron); Barrel(o, -9f, 24f, Wood, Iron); Crate(o, 3.4f, 25.5f, 1.1f, Wood);
             return o.Finish("Forja", "pedra");
+        }
+
+        static Sala Biblioteca(Transform p, float z, System.Random r)
+        {
+            Obra o = Start(p, "Biblioteca", z, 30f, 34f, 8f, r);
+            Shell(o, Stone, Floor, true, Wood2);
+            Material[] books = { Mats.Var("castelo_tecido", new Color(0.75f, 0.2f, 0.16f), 1f), Mats.Var("castelo_tecido", new Color(0.2f, 0.42f, 0.3f), 1f), Mats.Var("castelo_tecido", new Color(0.25f, 0.3f, 0.6f), 1f), Mats.Var("castelo_tecido", new Color(0.8f, 0.6f, 0.25f), 1f) };
+            // Uma estante cheia: a caixa é sólida, os livros são só enfeite.
+            void Shelf(float x, float zz, float wide, float tall, bool side)
+            {
+                o.Box(x, zz, side ? 0.9f : wide, tall, side ? wide : 0.9f, Wood2);
+                for (int row = 0; row < (int)(tall / 0.85f); row++)
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float at = (i - 1.5f) * wide * 0.23f, h = o.Rnd(0.42f, 0.6f);
+                        o.Box(x + (side ? 0f : at), zz + (side ? at : 0f), side ? 1f : wide * 0.2f, h, side ? wide * 0.2f : 1f, books[o.R.Next(4)], 0.22f + row * 0.85f, 0f, false);
+                    }
+            }
+            foreach (int s in new[] { -1, 1 })
+            {
+                for (int i = 0; i < 4; i++) Shelf(s * (i % 2 == 0 ? 7.2f : 9.4f), 7.5f + i * 6.4f, 6.6f, 3.6f, false);
+                for (int i = 0; i < 4; i++) Shelf(s * 14.4f, 6f + i * 7.4f, 5f, 5.4f, true);
+                o.Torch(s * 14.8f, 5.9f, 9.7f, Vector3.left * s); o.Torch(s * 14.8f, 5.9f, 24.5f, Vector3.left * s);
+                o.Box(s * 3.4f, 28.6f, 1.6f, 0.9f, 1.6f, Wood, 0f, s * 20f);
+            }
+            // Mesa de leitura com o globo.
+            o.Box(0f, 17f, 2.6f, 0.95f, 5.6f, Wood);
+            Kit.Ball(o.Root, o.At(0f, 1.75f, 17f), 1.1f, Mats.Var("castelo_tecido", new Color(0.4f, 0.65f, 0.8f), 0.8f)); Kit.Ring(o.Root, o.At(0f, 1.75f, 17f), 0.75f, Gold, 0.08f, new Vector3(28f, 0f, 0f));
+            foreach (float zz in new[] { 14.9f, 19.1f }) { Kit.Tube(o.Root, o.At(0.6f, 1.12f, zz), 0.05f, 0.32f, Mats.Flat(new Color(0.95f, 0.92f, 0.8f))); Mundo.Tocha(o.At(0.6f, 1.33f, zz), null); }
+            foreach (float zz in new[] { 9f, 25f })
+            {
+                Kit.Ring(o.Root, o.At(0f, 5.6f, zz), 1.5f, Iron, 0.12f); Kit.Tube(o.Root, o.At(0f, 6.8f, zz), 0.04f, 2.4f, Iron);
+                for (int i = 0; i < 6; i++) Kit.Ball(o.Root, o.At(0f, 5.75f, zz) + Quaternion.Euler(0f, i * 60f, 0f) * Vector3.forward * 1.5f, 0.16f, Mats.Glow(new Color(1f, 0.7f, 0.3f), 5f));
+                o.Lamp(o.At(0f, 5.2f, zz), new Color(1f, 0.68f, 0.34f), 52f, 18f);
+            }
+            for (int i = 0; i < 7; i++) o.Box(o.Rnd(-4.5f, 4.5f), o.Rnd(6f, 30f), 0.5f, 0.12f, 0.36f, books[i % 4], 0f, o.Rnd(0f, 180f), false);
+            return o.Finish("Biblioteca", "pedra");
+        }
+
+        static Sala Cemiterio(Transform p, float z, System.Random r)
+        {
+            Obra o = Start(p, "Cemitério", z, 32f, 34f, 5f, r);
+            Shell(o, Stone2, Mats.Var("castelo_chao", new Color(0.55f, 0.62f, 0.48f), 0.35f, 1f), false);
+            Battlement(o, Stone2);
+            Color ghost = new Color(0.45f, 1f, 0.6f);
+            foreach (int s in new[] { -1, 1 })
+            {
+                for (int row = 0; row < 4; row++)
+                    for (int i = 0; i < 2; i++)
+                    {
+                        float x = s * (5f + i * 3.4f), zz = 6.5f + row * 4.6f, tall = o.Rnd(1.1f, 1.6f), lean = o.Rnd(-9f, 9f);
+                        o.Box(x, zz, 1.1f, tall, 0.32f, Stone, -0.1f, o.Rnd(-12f, 12f), true, 0f, lean);
+                        o.Box(x, zz + s * 0f - 1.2f, 1.2f, 0.12f, 2f, Mats.Var("castelo_chao", new Color(0.42f, 0.34f, 0.28f), 0.5f, 1f), 0f, 0f, false);
+                        if (i == 0 && row % 2 == 0) Mundo.Tocha(o.At(x + 0.8f, 0.18f, zz - 0.4f), null);
+                    }
+                // Cripta com a porta brilhando.
+                o.Box(s * 12.4f, 26f, 5.4f, 3.4f, 6f, Stone); o.Box(s * 12.4f, 26f, 6.2f, 0.5f, 6.8f, Stone2, 3.4f); o.Box(s * 12.4f, 26f, 4f, 0.5f, 4.6f, Stone2, 3.9f);
+                o.Box(s * 9.66f, 26f, 0.1f, 2.3f, 1.5f, Mats.Glow(ghost, 1.4f), 0f, 0f, false);
+                foreach (int k in new[] { -1, 1 }) o.Col(s * 9.2f, 26f + k * 1.7f, 0.26f, 3.4f, Stone, 8);
+                o.Lamp(o.At(s * 8.4f, 1.6f, 26f), ghost, 34f, 13f);
+                // Árvore seca.
+                float tx = s * 13.2f, tz = 12f;
+                o.Col(tx, tz, 0.38f, 4.2f, Wood2, 7);
+                for (int i = 0; i < 6; i++) Kit.Tube(o.Root, o.At(tx, 3.1f + i * 0.32f, tz) + Quaternion.Euler(0f, i * 61f, 0f) * new Vector3(0f, 0.5f, 0.8f), 0.09f, 2.1f, Wood2, new Vector3(48f, i * 61f, 0f), 0.15f, 5, "Galho");
+                o.Torch(s * 16f, 3f, 6f, Vector3.left * s); o.Torch(s * 16f, 3f, 18f, Vector3.left * s);
+            }
+            // Mausoléu do meio, com um anjo sem cabeça.
+            o.Box(0f, 17f, 3.4f, 0.7f, 3.4f, Stone2); o.Box(0f, 17f, 2f, 1.3f, 2f, Stone, 0.7f);
+            Kit.Tube(o.Root, o.At(0f, 2.9f, 17f), 0.42f, 1.8f, Stone, default, 0.6f, 9, "Anjo");
+            Kit.Box(o.Root, o.At(0f, 3.5f, 16.95f), new Vector3(1f, 0.4f, 0.5f), Stone, default, "Ombros");
+            foreach (int s in new[] { -1, 1 }) for (int i = 0; i < 4; i++) Kit.Box(o.Root, o.At(s * (0.42f + i * 0.27f), 3.55f + i * 0.2f, 17.3f), new Vector3(0.34f, 1.9f - i * 0.28f, 0.14f), Stone, new Vector3(0f, 0f, -s * (14f + i * 13f)), "Pena");
+            o.Lamp(o.At(0f, 4.6f, 14f), ghost, 40f, 18f); o.Lamp(o.At(0f, 3.4f, 29f), new Color(0.6f, 0.65f, 1f), 26f, 15f);
+            for (int i = 0; i < 9; i++) o.Box(o.Rnd(-13f, 13f), o.Rnd(7f, 30f), o.Rnd(0.3f, 0.6f), 0.22f, o.Rnd(0.3f, 0.6f), Stone2, 0f, o.Rnd(0f, 90f), false);
+            return o.Finish("Cemitério", "pedra");
+        }
+
+        static Sala Adega(Transform p, float z, System.Random r)
+        {
+            Obra o = Start(p, "Adega", z, 28f, 32f, 6.4f, r);
+            Material brick = Mats.Var("castelo_parede", new Color(0.8f, 0.58f, 0.46f), 0.4f, 0.8f);
+            Shell(o, brick, Mats.Var("castelo_chao", new Color(0.75f, 0.62f, 0.55f), 0.35f, 0.8f), true, brick);
+            // Tonel deitado, com a boca virada para o corredor.
+            void Cask(float x, float zz, int s, float size)
+            {
+                Kit.Tube(o.Root, o.At(x, size, zz), size, size * 2.1f, Wood, new Vector3(0f, 0f, 90f), 1f, 16, "Tonel");
+                foreach (float k in new[] { -0.8f, 0f, 0.8f }) Kit.Tube(o.Root, o.At(x + k * size, size, zz), size * 1.03f, 0.14f, Iron, new Vector3(0f, 0f, 90f), 1f, 16);
+                Kit.Tube(o.Root, o.At(x - s * size * 1.08f, size * 0.55f, zz), 0.07f, 0.3f, Gold, new Vector3(0f, 0f, 90f), 1f, 8);
+                o.M.Box(o.At(x, size, zz), new Vector3(size * 2.1f, size * 2f, size * 1.7f), null, true);
+            }
+            foreach (int s in new[] { -1, 1 })
+            {
+                for (int i = 0; i < 5; i++) Cask(s * 11.8f, 5f + i * 5.6f, s, 1.75f);
+                for (int i = 0; i < 3; i++)
+                {
+                    float cz = 8f + i * 8f;
+                    o.Box(s * 5.4f, cz, 1.3f, 6.4f, 1.3f, brick);
+                    o.Box(s * 5.4f, cz, 1.7f, 0.5f, 1.7f, Stone2); o.Box(s * 5.4f, cz, 1.7f, 0.4f, 1.7f, Stone2, 4.6f);
+                    o.Torch(s * 5.4f, 2.7f, cz, Vector3.left * s * 2f);
+                }
+            }
+            // Arcos ligando os pilares.
+            for (int i = 0; i < 3; i++) { o.Box(0f, 8f + i * 8f, 9.6f, 0.7f, 1f, brick, 5.7f, 0f, false); foreach (int s in new[] { -1, 1 }) o.Box(s * 3.9f, 8f + i * 8f, 2.4f, 0.6f, 0.9f, brick, 4.9f, 0f, false, 0f, s * -32f); }
+            Barrel(o, -1.2f, 12f, Wood, Iron); Barrel(o, 0f, 12.5f, Wood2, Iron); Barrel(o, 1.1f, 11.8f, Wood, Iron);
+            o.Box(0.6f, 20f, 3.6f, 0.95f, 1.6f, Wood, 0f, 14f); Barrel(o, -2.6f, 20.6f, Wood, Iron);
+            for (int i = 0; i < 5; i++) Kit.Tube(o.Root, o.At(-0.6f + i * 0.6f, 1.15f, 20f + (i % 2) * 0.25f), 0.07f, 0.4f, Mats.Var("cidade_metal", new Color(0.2f, 0.45f, 0.25f), 1f, 0.2f), default, 0.6f, 8, "Garrafa");
+            Crate(o, -8.4f, 28f, 1.2f, Wood); Crate(o, 8.2f, 5f, 1.1f, Wood2);
+            // Vinho derramado.
+            Kit.Disc(o.Root, o.At(-7.2f, 0.02f, 16.4f), 1.7f, Mats.Flat(new Color(0.35f, 0.02f, 0.07f), 0f, 0.95f)); Kit.Disc(o.Root, o.At(-8f, 0.021f, 15.4f), 0.9f, Mats.Flat(new Color(0.35f, 0.02f, 0.07f), 0f, 0.95f));
+            o.Lamp(o.At(0f, 4.2f, 16f), new Color(1f, 0.55f, 0.25f), 34f, 17f); o.Lamp(o.At(0f, 4f, 29f), new Color(1f, 0.5f, 0.3f), 24f, 12f);
+            return o.Finish("Adega", "pedra");
         }
 
         static Sala Trono(Transform p, float z, System.Random r)
@@ -517,6 +630,113 @@ namespace Fenda
             Barrel(o, 2.4f, 9f, Rust, Metal); Barrel(o, -8f, 17.5f, Rust, Metal); Crate(o, 7.8f, 27.5f, 1.3f, Metal);
             o.Neon(0f, 3.6f, 33.2f, new Vector3(8f, 0.3f, 0.06f), Violet, 3f, 0f, 30f);
             return o.Finish("Garagem", "pedra");
+        }
+
+        static Sala Boate(Transform p, float z, System.Random r)
+        {
+            Obra o = Start(p, "Boate", z, 30f, 34f, 8f, r);
+            Shell(o, Wall2, Mats.Var("cidade_metal", new Color(0.3f, 0.28f, 0.42f), 0.35f, 0.4f), true, Wall2);
+            // Pista de dança acesa.
+            Color[] tones = { Pink, Blue, Violet };
+            for (int i = 0; i < 6; i++) for (int k = 0; k < 6; k++) o.Box(-5f + i * 2f, 12f + k * 2f, 1.92f, 0.03f, 1.92f, Mats.Glow(tones[(i * 2 + k) % 3], (i + k) % 2 == 0 ? 1.1f : 0.25f), 0f, 0f, false);
+            Kit.Ball(o.Root, o.At(0f, 6.2f, 17f), 1.5f, Mats.Flat(new Color(0.9f, 0.9f, 1f), 1f, 0.95f)); Kit.Tube(o.Root, o.At(0f, 7.4f, 17f), 0.03f, 1.4f, Metal);
+            for (int i = 0; i < 8; i++) { Vector3 d = Quaternion.Euler(24f, i * 45f, 0f) * Vector3.forward; Kit.Tube(o.Root, o.At(0f, 6.2f, 17f) + d * 3.4f, 0.045f, 5.6f, Mats.Add(new Color(tones[i % 3].r, tones[i % 3].g, tones[i % 3].b, 0.14f)), new Vector3(24f + 90f, i * 45f, 0f), 1f, 6, "Facho"); }
+            foreach (int s in new[] { -1, 1 })
+            {
+                // Caixas de som de dois andares.
+                foreach (float zz in new[] { 7.2f, 27.5f })
+                {
+                    o.Box(s * 8.6f, zz, 2f, 3.6f, 1.6f, Mats.Flat(new Color(0.06f, 0.06f, 0.08f), 0.2f, 0.5f), 0f, s * (zz < 17f ? -28f : 28f));
+                    for (int k = 0; k < 2; k++) Kit.Ball(o.Root, o.At(s * 8.2f, 1f + k * 1.7f, zz + (zz < 17f ? 0.45f : -0.45f)), new Vector3(1.2f, 1.2f, 0.8f), Mats.Glow(s > 0 ? Pink : Blue, 0.7f));
+                }
+                o.Lamp(o.At(s * 5f, 5f, 12f), s > 0 ? Pink : Blue, 46f, 16f); o.Lamp(o.At(s * 5f, 5f, 23f), s > 0 ? Violet : Pink, 46f, 16f);
+                o.Neon(s * 14.95f, 5.2f, 17f, new Vector3(0.08f, 0.2f, 30f), s > 0 ? Pink : Blue, 3.5f);
+            }
+            // Balcão do bar de um lado, sofás do outro.
+            o.Box(-11f, 17f, 1.3f, 1.15f, 11f, Metal); Kit.Box(o.Root, o.At(-10.3f, 0.8f, 17f), new Vector3(0.06f, 0.14f, 10.8f), Mats.Glow(Pink, 3f));
+            o.Box(-14.5f, 17f, 0.8f, 3.6f, 10f, Wall2);
+            for (int i = 0; i < 12; i++) Kit.Tube(o.Root, o.At(-14f, 1.5f + i % 3 * 0.8f, 12.8f + i * 0.75f), 0.09f, 0.45f, Mats.Glow(tones[i % 3], 1.6f), default, 0.6f, 7, "Garrafa");
+            for (int i = 0; i < 5; i++) Kit.Tube(o.Root, o.At(-9.2f, 0.4f, 13f + i * 2f), 0.28f, 0.8f, Rust, default, 1f, 10, "Banco");
+            for (int i = 0; i < 3; i++) { o.Box(12.6f, 10.5f + i * 6.5f, 1.4f, 0.55f, 4f, Mats.Var("castelo_tecido", new Color(0.6f, 0.15f, 0.55f), 0.7f)); o.Box(13.5f, 10.5f + i * 6.5f, 0.5f, 1.4f, 4f, Mats.Var("castelo_tecido", new Color(0.6f, 0.15f, 0.55f), 0.7f)); o.Box(10.3f, 10.5f + i * 6.5f, 1.3f, 0.7f, 1.3f, Metal); }
+            // DJ no fundo, com passagem dos dois lados.
+            o.Box(0f, 28.6f, 5f, 1.15f, 1.6f, Mats.Flat(new Color(0.08f, 0.07f, 0.12f), 0.3f, 0.7f)); Kit.Box(o.Root, o.At(0f, 0.65f, 27.76f), new Vector3(4.6f, 0.5f, 0.05f), Mats.Glow(Violet, 3f));
+            foreach (int s in new[] { -1, 1 }) Kit.Tube(o.Root, o.At(s * 1.3f, 1.19f, 28.6f), 0.5f, 0.07f, Mats.Flat(new Color(0.03f, 0.03f, 0.04f), 0.2f, 0.9f), default, 1f, 18, "Prato");
+            Billboard(o, 0f, 6.4f, 33.2f, new Vector3(8f, 2.2f, 0.12f), 0f);
+            return o.Finish("Boate", "metal");
+        }
+
+        static Sala Laboratorio(Transform p, float z, System.Random r)
+        {
+            Obra o = Start(p, "Laboratório", z, 28f, 32f, 7f, r);
+            Material clean = Mats.Var("cidade_concreto", new Color(1.05f, 1.1f, 1.2f), 0.3f, 0.3f);
+            Shell(o, clean, Mats.Var("cidade_metal", new Color(0.75f, 0.8f, 0.95f), 0.4f, 0.4f), true, Wall2);
+            Color slime = new Color(0.25f, 1f, 0.5f), ice = new Color(0.3f, 0.85f, 1f);
+            // Tanque de vidro com um bicho boiando dentro.
+            void Tank(float x, float zz, Color c)
+            {
+                o.Col(x, zz, 1.15f, 0.6f, Metal, 14);
+                Kit.Tube(o.Root, o.At(x, 2.2f, zz), 1f, 3.2f, Mats.Add(new Color(c.r, c.g, c.b, 0.22f)), default, 1f, 16, "Vidro");
+                Kit.Tube(o.Root, o.At(x, 4.05f, zz), 1.15f, 0.55f, Metal, default, 1f, 14);
+                Kit.Ball(o.Root, o.At(x, 2.2f, zz), new Vector3(0.7f, 1.3f, 0.6f), Mats.Glow(c * 0.6f, 0.7f)); Kit.Ball(o.Root, o.At(x, 3.05f, zz), 0.55f, Mats.Glow(c * 0.7f, 0.8f));
+                Kit.Ring(o.Root, o.At(x, 0.64f, zz), 1.1f, Mats.Glow(c, 3f), 0.12f);
+                o.M.Box(o.At(x, 2.2f, zz), new Vector3(1.8f, 4.4f, 1.8f), null, true);
+            }
+            foreach (int s in new[] { -1, 1 })
+            {
+                for (int i = 0; i < 4; i++) { Tank(s * 9.6f, 6f + i * 6.6f, (i + s) % 2 == 0 ? slime : ice); o.Lamp(o.At(s * 8f, 2.4f, 6f + i * 6.6f), (i + s) % 2 == 0 ? slime : ice, 22f, 10f); }
+                // Bancadas com monitores.
+                foreach (float zz in new[] { 10.5f, 21.5f })
+                {
+                    o.Box(s * 4.7f, zz, 1.3f, 1f, 4.2f, Metal);
+                    for (int k = 0; k < 2; k++) Kit.Box(o.Root, o.At(s * 4.7f, 1.5f, zz - 1.1f + k * 2.2f), new Vector3(0.08f, 0.7f, 1.1f), k == 0 ? Sign : Mats.Glow(ice, 1.4f), new Vector3(0f, s * 14f, 0f), "Tela");
+                }
+                for (int i = 0; i < 3; i++) Kit.Tube(o.Root, o.At(s * 13.4f, 5.2f + i * 0.5f, 16f), 0.16f, 31f, i == 1 ? Plate : Metal, new Vector3(90f, 0f, 0f), 1f, 8, "Cano");
+                o.Neon(s * 13.95f, 3.2f, 16f, new Vector3(0.08f, 0.12f, 30f), s > 0 ? slime : ice, 2.5f);
+            }
+            // Reator no meio.
+            o.Col(0f, 16f, 1.7f, 0.5f, Metal, 16); o.Box(0f, 16f, 1.6f, 3f, 1.6f, Metal, 0.4f, 45f); Kit.Ball(o.Root, o.At(0f, 4.4f, 16f), 1.5f, Mats.Glow(slime, 3f));
+            for (int i = 0; i < 3; i++) Kit.Ring(o.Root, o.At(0f, 4.4f, 16f), 1.25f + i * 0.2f, Plate, 0.07f, new Vector3(i * 60f, i * 40f, 0f));
+            o.Lamp(o.At(0f, 5f, 13.6f), slime, 50f, 17f);
+            for (int i = 0; i < 3; i++) { o.Neon(0f, 6.4f, 5f + i * 11f, new Vector3(3f, 0.1f, 0.5f), new Color(0.85f, 0.95f, 1f), 4f); o.Lamp(o.At(0f, 5.6f, 5f + i * 11f), new Color(0.8f, 0.92f, 1f), 36f, 14f); }
+            Crate(o, 1.4f, 26f, 1.2f, Plate); Crate(o, -1.2f, 6.8f, 1f, Metal);
+            Kit.Disc(o.Root, o.At(-3f, 0.02f, 26.5f), 1.5f, Mats.Glow(slime, 0.8f)); Kit.Disc(o.Root, o.At(6.9f, 0.02f, 15.6f), 1.1f, Mats.Glow(slime, 0.8f));
+            return o.Finish("Laboratório", "metal");
+        }
+
+        static Sala FerroVelho(Transform p, float z, System.Random r)
+        {
+            Obra o = Start(p, "Ferro-velho", z, 32f, 34f, 7f, r);
+            Shell(o, Rust, Road, false);
+            Color[] paint = { new Color(0.9f, 0.35f, 0.3f), new Color(0.35f, 0.65f, 0.9f), new Color(0.95f, 0.75f, 0.3f), new Color(0.5f, 0.8f, 0.55f) };
+            // Pilha de carros prensados.
+            void Pile(float x, float zz, int high, float yaw)
+            {
+                for (int i = 0; i < high; i++)
+                {
+                    float turn = yaw + o.Rnd(-8f, 8f);
+                    o.Box(x + o.Rnd(-0.15f, 0.15f), zz + o.Rnd(-0.15f, 0.15f), 2.2f, 1.05f, 4f, Mats.Var("robo_chapa", paint[o.R.Next(4)], 0.6f, 0.95f), i * 1.1f, turn);
+                    o.Box(x, zz, 2.24f, 0.26f, 2.3f, Mats.Flat(new Color(0.03f, 0.04f, 0.06f), 0.2f, 0.9f), i * 1.1f + 0.62f, turn, false);
+                    foreach (float k in new[] { -1.35f, 1.35f }) { Vector3 w = Quaternion.Euler(0f, turn, 0f) * new Vector3(0f, 0f, k); o.Box(x + w.x, zz + w.z, 2.28f, 0.5f, 0.6f, Mats.Flat(new Color(0.04f, 0.04f, 0.05f)), i * 1.1f, turn, false); }
+                    o.Box(x, zz, 1.7f, 0.12f, 3.4f, Rust, i * 1.1f + 1.02f, turn, false);
+                }
+            }
+            foreach (int s in new[] { -1, 1 })
+            {
+                Pile(s * 12.6f, 7f, 4, 0f); Pile(s * 10f, 7.4f, 2, 6f * s); Pile(s * 12.8f, 17f, 3, 90f); Pile(s * 12.4f, 27f, 5, 0f); Pile(s * 9.6f, 26.4f, 2, -8f * s);
+                Pile(s * 5.6f, 13f, s > 0 ? 2 : 1, 74f); Pile(s * 5.2f, 22f, s > 0 ? 1 : 2, -68f);
+                for (int i = 0; i < 4; i++) Kit.Tube(o.Root, o.At(s * 8.6f + o.Rnd(-0.1f, 0.1f), 0.14f + i * 0.27f, 17.6f), 0.55f, 0.25f, Mats.Flat(new Color(0.05f, 0.05f, 0.06f)), default, 1f, 14, "Pneu");
+                o.M.Box(o.At(s * 8.6f, 0.6f, 17.6f), new Vector3(1f, 1.2f, 1f), null, true);
+                // Poste de obra.
+                o.Box(s * 15.2f, 12f, 0.3f, 6.6f, 0.3f, Metal); o.Neon(s * 14.6f, 6.5f, 12f, new Vector3(1f, 0.16f, 0.6f), new Color(1f, 0.75f, 0.4f), 5f); o.Lamp(o.At(s * 13.2f, 5.6f, 12f), new Color(1f, 0.66f, 0.32f), 55f, 18f);
+                o.Neon(s * 15.95f, 5f, 24f, new Vector3(0.08f, 0.3f, 7f), s > 0 ? Pink : Blue, 3f); o.Lamp(o.At(s * 13.8f, 4.4f, 22.5f), s > 0 ? Pink : Blue, 34f, 15f);
+            }
+            // Ímã gigante segurando mais um carro.
+            Kit.Tube(o.Root, o.At(0f, 9.2f, 17f), 0.05f, 6f, Metal); Kit.Tube(o.Root, o.At(0f, 6.1f, 17f), 1.7f, 0.5f, Plate, default, 1f, 18, "Ímã"); Kit.Ring(o.Root, o.At(0f, 5.83f, 17f), 1.6f, Mats.Glow(Blue, 3f), 0.14f);
+            Kit.Box(o.Root, o.At(0f, 5.2f, 17f), new Vector3(2f, 0.9f, 4.1f), Mats.Var("robo_chapa", paint[0], 0.6f, 0.9f), new Vector3(7f, 32f, 5f), "Carro");
+            Kit.Box(o.Root, o.At(0f, 0.02f, 17f), new Vector3(4f, 0.02f, 4f), Mats.Glow(new Color(1f, 0.75f, 0.2f), 0.5f), new Vector3(0f, 45f, 0f));
+            Car(o, -1f, 28.4f, 82f, new Color(0.6f, 0.55f, 0.6f)); Barrel(o, 2.6f, 9f, Rust, Metal); Barrel(o, 3.5f, 8.4f, Rust, Metal); Crate(o, -3f, 8.6f, 1.2f, Rust);
+            for (int i = 0; i < 12; i++) o.Box(o.Rnd(-8f, 8f), o.Rnd(6f, 31f), o.Rnd(0.2f, 0.6f), 0.1f, o.Rnd(0.2f, 0.6f), i % 2 == 0 ? Rust : Metal, 0f, o.Rnd(0f, 90f), false);
+            return o.Finish("Ferro-velho", "metal");
         }
 
         static Sala Patamar(Transform p, float z, System.Random r)

@@ -71,6 +71,9 @@ namespace Fenda
 
             switch (_p.Classe)
             {
+                case Classe.Pistoleiro when _p.Ficha.ArmaNova: case Classe.Soldado when _p.Ficha.ArmaNova: Rifle(dt); break;
+                case Classe.Cavaleiro when _p.Ficha.ArmaNova: Spear(dt); break;
+                case Classe.Cacadora when _p.Ficha.ArmaNova: Knives(dt); break;
                 case Classe.Pistoleiro: Guns(dt); break;
                 case Classe.Soldado: Rifle(dt); break;
                 case Classe.Cavaleiro: Sword(dt); break;
@@ -137,10 +140,46 @@ namespace Fenda
                 speed = 11f;
             }
             if (!Frozen) Set(M.Right, ref _rightPos, ref _rightRot, pos, rot, speed, dt);
+            Shield(dt);
+        }
+
+        void Shield(float dt)
+        {
             float up = Mathf.Max(BlockT, BashT);
             Vector3 low = new Vector3(-0.42f, -0.4f, 0.5f), high = new Vector3(-0.06f, -0.13f, 0.5f + BashT * 0.18f);
             Set(M.Left, ref _leftPos, ref _leftRot, Vector3.Lerp(low, high, up) - Vector3.forward * _kickLeft * 0.14f, Quaternion.Slerp(Quaternion.Euler(12f, -28f, 10f), Quaternion.Euler(-4f, 4f, 0f), up), 24f, dt);
             if (M.Dome != null) M.Dome.gameObject.SetActive(BlockT > 0.5f);
+        }
+
+        void Spear(float dt)
+        {
+            var pos = new Vector3(0.3f, -0.27f, 0.3f);
+            Quaternion rot = Quaternion.Euler(-5f, -5f, 0f);
+            float speed = 15f;
+            if (Swing >= 0)
+            {
+                // Puxa um dedo para trás, estica de uma vez e recolhe.
+                float t = Mathf.Clamp01(SwingT), k = t < 0.18f ? -t * 0.6f : t < 0.4f ? Mathf.Lerp(-0.1f, 1f, (t - 0.18f) / 0.22f) : 1f - Mathf.SmoothStep(0f, 1f, (t - 0.4f) / 0.6f);
+                pos = Vector3.Lerp(pos, new Vector3(0.1f, -0.17f, 1.05f), Mathf.Max(0f, k)) + Vector3.forward * Mathf.Min(0f, k);
+                rot = Quaternion.Euler(-3f, -3f, 0f);
+                speed = 55f;
+            }
+            else if (ChargeT > 0f)
+            {
+                pos = new Vector3(0.34f, 0.02f, 0.02f - ChargeT * 0.22f) + Random.insideUnitSphere * ChargeT * 0.004f;
+                rot = Quaternion.Euler(0f, -4f, 0f);
+                speed = 12f;
+            }
+            if (M.Right.gameObject.activeSelf != HasArrow) M.Right.gameObject.SetActive(HasArrow);
+            if (!Frozen) Set(M.Right, ref _rightPos, ref _rightRot, pos, rot, speed, dt);
+            Shield(dt);
+        }
+
+        void Knives(float dt)
+        {
+            // A mão que acabou de jogar aparece esticada e volta.
+            Set(M.Right, ref _rightPos, ref _rightRot, new Vector3(0.27f, -0.2f + _kickRight * 0.05f, 0.42f + _kickRight * 0.2f), Quaternion.Euler(-24f + _kickRight * 50f, -8f, 14f), 40f, dt);
+            Set(M.Left, ref _leftPos, ref _leftRot, new Vector3(-0.27f, -0.2f + _kickLeft * 0.05f, 0.42f + _kickLeft * 0.2f), Quaternion.Euler(-24f + _kickLeft * 50f, 8f, -14f), 40f, dt);
         }
 
         void Bow(float dt)

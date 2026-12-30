@@ -31,6 +31,10 @@ namespace Fenda
         public readonly NetworkVariable<float> DanoTotal = new NetworkVariable<float>();
         public readonly NetworkVariable<byte> Chances = new NetworkVariable<byte>();
         public readonly NetworkVariable<bool> Escolhendo = new NetworkVariable<bool>();
+        public readonly NetworkVariable<int> Pontos = new NetworkVariable<int>();
+        /// <summary>Abates seguidos, um logo depois do outro.</summary>
+        public readonly NetworkVariable<byte> Combo = new NetworkVariable<byte>();
+        public float ComboDesde { get; private set; }
         public NetworkList<byte> Escolhas;
 
         Ficha _ficha;
@@ -75,7 +79,7 @@ namespace Fenda
         Boneco _boneco;
         ModeloArma _armaDeFora;
         float _nextPose, _hurtTint;
-        string _bonecoKey;
+        string _bonecoKey, _gunKey;
         Estado _shownState;
 
         struct Snap { public float Time; public Vector3 Pos; public float Yaw, Pitch; }
@@ -95,11 +99,14 @@ namespace Fenda
             ClasseNet.OnValueChanged += (_, _) => Rebuild();
             Escolhas.OnListChanged += _ => Rebuild();
             EstadoNet.OnValueChanged += OnState;
+            Combo.OnValueChanged += (_, _) => ComboDesde = Time.time;
+            Pontos.OnValueChanged += (before, now) => { if (IsOwner && now > before) Hud.Ganhou(now - before); };
             Hp.OnValueChanged += (before, now) => { if (IsOwner && now < before - 0.5f) Hurt(before - now); };
             if (IsOwner)
             {
                 Local = this;
                 NomeNet.Value = Config.Current.nickname;
+                if (!IsServer) TrocarRanking(RpcTarget.NotMe);
                 Transform eye = Kit.Group(transform, "Olho", Vector3.up * 1.66f);
                 Cam = eye.gameObject.AddComponent<Camera>();
                 eye.gameObject.tag = "MainCamera";
@@ -111,7 +118,11 @@ namespace Fenda
                 _visor = new Visor(this, eye);
                 Menu.OnPlayerSpawned();
             }
-            else GetComponent<CharacterController>().enabled = false;
+            else
+            {
+                GetComponent<CharacterController>().enabled = false;
+                if (IsServer && Local != null) Local.TrocarRanking(RpcTarget.Single(OwnerClientId, RpcTargetUse.Temp));
+            }
             Rebuild();
         }
 
@@ -134,8 +145,9 @@ namespace Fenda
                 _bonecoKey = key;
                 _boneco = Boneco.Criar(transform, key);
                 if (IsOwner) _boneco.ShadowsOnly();
-                Arma = IsOwner && Classe != Classe.Nenhuma ? Arma.Para(this) : null;
             }
+            string gunKey = key + f.ArmaNova;
+            if (_gunKey != gunKey) { _gunKey = gunKey; Arma = IsOwner && Classe != Classe.Nenhuma ? Arma.Para(this) : null; }
             if (_armaDeFora != null) Destroy(_armaDeFora.Root.gameObject);
             _armaDeFora = Classe == Classe.Nenhuma ? null : ModeloArma.Montar(null, Classe, f.Path, f.Level, false);
             if (_armaDeFora != null)
@@ -143,7 +155,7 @@ namespace Fenda
                 _armaDeFora.Root.SetParent(transform, false);
                 if (IsOwner) Boneco.ShadowsOnly(_armaDeFora.Root);
             }
-            _boneco.Hold(Classe switch { Classe.Pistoleiro or Classe.Soldado => "SegurarArma", Classe.Cacadora => "SegurarArco", Classe.Cavaleiro => "SegurarEspada", _ => "Vazio" });
+            _boneco.Hold(f.ArmaNova ? "SegurarArma" : Classe switch { Classe.Pistoleiro or Classe.Soldado => "SegurarArma", Classe.Cacadora => "SegurarArco", Classe.Cavaleiro => "SegurarEspada", _ => "Vazio" });
             _visor?.Rebuild();
             Arma?.OnBuild();
             if (f.Level == 4 && before == 3)
@@ -194,7 +206,7 @@ namespace Fenda
             if (dt <= 0f) return;
             Comando cmd = Piloto.On ? Piloto.Decidir(this) : Menu.Blocks ? default : Entrada.Read();
             bool frozen = Partida.Atual == null || Partida.Atual.Congelado || !Vivo;
-            bool aimHeld = cmd.AltHeld && Classe == Classe.Soldado && Vivo;
+            bool aimHeld = cmd.AltHeld && Classe == Classe.Soldado && !Ficha.ArmaNova && Vivo;
             float zoom = aimHeld ? 0.62f : 1f;
             Yaw += cmd.Look.x * zoom;
             Pitch = Mathf.Clamp(Pitch + cmd.Look.y * zoom, -88f, 88f);
@@ -363,6 +375,8 @@ namespace Fenda
             EstadoNet.Value = Estado.Vivo;
             Hp.Value = Ficha.MaxHp;
             Abates.Value = 0;
+            Pontos.Value = 0;
+            Combo.Value = 0;
             DanoTotal.Value = 0f;
             Chances.Value = 1;
             Levantando.Value = 0f;
@@ -391,6 +405,7 @@ namespace Fenda
             if (Has(Pose.Investindo) && front) damage *= 0.25f;
             else if (Has(Pose.Bloqueando) && front) return Block(damage, from, source, heavy);
             else if (ProtegidoPor(from) is Jogador wall) { damage *= 0.3f; Partida.Atual.FxRpc(FxKind.Block, wall.Peito + wall.Frente, wall.Frente, 1f); }
+            damage *= Ficha.Couro;
             if (Todos.Count == 1) damage *= 0.75f; // sozinho ninguém divide a atenção dos inimigos
             if (Imortal) return true;
             Hp.Value = Mathf.Max(0f, Hp.Value - damage);
@@ -440,6 +455,8 @@ namespace Fenda
             EstadoNet.Value = Estado.Caido;
             Levantando.Value = 0f;
             Sangrando.Value = BleedSeconds;
+            ServerPontos(-Pontuacao.Queda);
+            Combo.Value = 0;
             Partida.Atual.ServerCaiu(this);
         }
 
@@ -456,6 +473,7 @@ namespace Fenda
         void ServerStep(float dt)
         {
             if (IsOwner && Has(Pose.Bloqueando) != _hostWasBlocking) { _hostWasBlocking = !_hostWasBlocking; if (_hostWasBlocking) _blockSince = Time.time; }
+            if (Combo.Value > 0 && Time.time > _comboUntil) Combo.Value = 0;
             if (EstadoNet.Value != Estado.Caido || Partida.Atual == null) return;
             Jogador helper = Todos.Find(p => p != this && p.Vivo && p.Has(Pose.Usando) && Vector3.Distance(p.transform.position, transform.position) < 2.8f);
             bool alone = Todos.Count == 1 && Chances.Value > 0 && Has(Pose.Usando);
@@ -466,7 +484,7 @@ namespace Fenda
                 if (Levantando.Value < 1f) return;
                 if (alone && helper == null) Chances.Value--;
                 ServerRevive(alone && helper == null ? 0.6f : 0.5f);
-                if (helper != null) Partida.Atual.FalaRpc(helper, "levantar");
+                if (helper != null) { helper.ServerPontos(Pontuacao.Levantar); Partida.Atual.FalaRpc(helper, "levantar"); }
                 return;
             }
             if (Levantando.Value > 0f) Levantando.Value = Mathf.Max(0f, Levantando.Value - dt);
@@ -477,5 +495,27 @@ namespace Fenda
         }
 
         bool _hostWasBlocking;
+        float _comboUntil;
+
+        // ---------- pontos ----------
+
+        public void ServerPontos(int amount) => Pontos.Value = Mathf.Max(0, Pontos.Value + amount);
+
+        public void ServerAbate(Inimigo dead, bool weak)
+        {
+            if (Combo.Value < 250) Combo.Value++;
+            _comboUntil = Time.time + Pontuacao.ComboSegundos;
+            // Chefe é do grupo todo: a Partida paga igual para cada um.
+            if (!dead.Chefe) ServerPontos(Mathf.RoundToInt((Pontuacao.Valor(dead.Kind) + (weak ? Pontuacao.PontoFraco : 0)) * Pontuacao.Vezes(Combo.Value)));
+        }
+
+        /// <summary>Quem entra e o host trocam os rankings, então a turma toda passa a ver os mesmos recordes.</summary>
+        void TrocarRanking(BaseRpcTarget to)
+        {
+            foreach (string line in Ranking.Exportar()) RecordeRpc(line, to);
+        }
+
+        [Rpc(SendTo.SpecifiedInParams, InvokePermission = RpcInvokePermission.Owner)]
+        void RecordeRpc(string line, RpcParams to) => Ranking.Importar(line);
     }
 }

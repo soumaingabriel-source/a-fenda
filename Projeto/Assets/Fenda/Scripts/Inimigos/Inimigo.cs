@@ -68,6 +68,7 @@ namespace Fenda
         public bool Marcado => Tem(Mal.Marca);
         public bool Sangrando => _bleedUntil > Time.time;
         public bool Envenenado => _poisonUntil > Time.time;
+        public bool Queimando => _fireUntil > Time.time;
 
         bool _dying;
         Vector3 _lastPosition;
@@ -228,7 +229,7 @@ namespace Fenda
             GolpeRpc(amount, point, direction, crit, weak, by != null ? by.OwnerClientId : ulong.MaxValue);
             if (left > 0f) { Hp.Value = left; Cerebro.Ferido(left / _maxHp); return; }
             _dying = true;
-            Combate.Abateu(by, this);
+            Combate.Abateu(by, this, weak);
             Hp.Value = 0f;
             MorreRpc(direction, amount);
             Partida.Atual.ServerMorreu(this);

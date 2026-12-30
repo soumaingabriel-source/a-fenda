@@ -25,6 +25,17 @@ namespace Fenda
             Sfx.Flat(ProceduralAudio.Kill(), 0.45f);
         }
 
+        static int s_gain;
+        static float s_gainAt = -9f, s_newGun = -99f;
+        static bool s_hadGun;
+
+        /// <summary>Pontos que acabaram de entrar. Os que chegam juntos viram um número só.</summary>
+        public static void Ganhou(int points)
+        {
+            s_gain = Time.time - s_gainAt < 0.8f ? s_gain + points : points;
+            s_gainAt = Time.time;
+        }
+
         static Camera Cam => Jogador.Local != null ? Jogador.Local.Cam : null;
 
         static bool Screen2(Vector3 world, out Vector2 at)
@@ -50,6 +61,7 @@ namespace Fenda
             if (phase == Fase.Fim) return;
             if (me.Classe != Classe.Nenhuma) { if (me.Vivo) Crosshair(me); Bottom(me); }
             Top(match);
+            if (match.Correndo) Score(me, match);
             Banner(match);
             Prompts(me, match);
             if (phase == Fase.Roleta) Wheel(match);
@@ -90,6 +102,43 @@ namespace Fenda
             }
         }
 
+        /// <summary>Placar ao vivo: os seus pontos, o combo e a posição de cada amigo.</summary>
+        static void Score(Jogador me, Partida match)
+        {
+            if (me.Classe == Classe.Nenhuma) return;
+            float x = Ui.W - 330f, y = 112f;
+            int combo = me.Combo.Value;
+            float left = 1f - (Time.time - me.ComboDesde) / Pontuacao.ComboSegundos;
+            bool hot = combo > 1 && left > 0f;
+            var rows = Jogador.Todos.FindAll(p => p.Classe != Classe.Nenhuma);
+            rows.Sort((a, b) => a.Pontos.Value != b.Pontos.Value ? b.Pontos.Value.CompareTo(a.Pontos.Value) : a.OwnerClientId.CompareTo(b.OwnerClientId));
+            float list = rows.Count > 1 ? rows.Count * 27f + 8f : 0f;
+            Ui.Fill(new Rect(x, y, 294f, 58f + list), new Color(0.03f, 0.03f, 0.05f, 0.55f), 6f);
+            float pop = 1f + Mathf.Max(0f, 0.15f - (Time.time - s_gainAt)) * 1.4f;
+            Ui.Text(new Rect(x + 14f, y + 4f, 100f, 50f), "Pontos", 18f, Ui.Dim);
+            Ui.Text(new Rect(x + 60f, y + 4f, 220f, 50f), Pontuacao.Escreve(me.Pontos.Value), 36f * pop, Ui.Accent, TextAnchor.MiddleRight, true);
+            for (int i = 0; i < rows.Count && rows.Count > 1; i++)
+            {
+                float at = y + 58f + i * 27f;
+                bool mine = rows[i] == me;
+                Ui.Text(new Rect(x + 14f, at, 180f, 26f), $"{i + 1}º {rows[i].Nome}", 17f, mine ? Color.white : rows[i].Cor, TextAnchor.MiddleLeft, mine);
+                Ui.Text(new Rect(x + 150f, at, 130f, 26f), Pontuacao.Escreve(rows[i].Pontos.Value), 17f, mine ? Color.white : Ui.Dim, TextAnchor.MiddleRight, mine);
+            }
+            if (hot)
+            {
+                float below = y + 66f + list;
+                Color c = Color.Lerp(new Color(1f, 0.8f, 0.3f), new Color(1f, 0.25f, 0.2f), (Pontuacao.Vezes(combo) - 1f) * 0.5f);
+                Ui.Text(new Rect(x - 40f, below, 334f, 38f), $"{combo} seguidos   x{Pontuacao.Vezes(combo):0.0}", 26f, c, TextAnchor.MiddleRight, true, true);
+                Ui.Bar(new Rect(x + 114f, below + 40f, 180f, 6f), left, c);
+            }
+            float since = Time.time - s_gainAt;
+            if (since < 1.1f && s_gain > 0)
+            {
+                float a = Mathf.Clamp01((1.1f - since) * 2.5f);
+                Ui.Text(new Rect(Ui.W * 0.5f + 46f, Ui.H * 0.5f - 62f - since * 16f, 260f, 34f), "+" + Pontuacao.Escreve(s_gain), 25f, new Color(1f, 0.85f, 0.4f, a), TextAnchor.MiddleLeft, true, true);
+            }
+        }
+
         static void Bottom(Jogador me)
         {
             float w = Ui.W, y = Ui.H - 104f;
@@ -121,6 +170,15 @@ namespace Fenda
             Ui.Fill(new Rect(box.x, box.yMax - box.height * ready, box.width, box.height * ready), new Color(me.Cor.r, me.Cor.g, me.Cor.b, left <= 0f ? 0.85f : 0.3f), 10f);
             Ui.Text(box, left > 0f ? Mathf.CeilToInt(left).ToString() : "Q", 36f, Color.white, TextAnchor.MiddleCenter, true, true);
             Ui.Text(new Rect(cx - 160f, box.yMax + 1f, 320f, 24f), Dados.Habilidade[(int)me.Classe], 17f, Ui.Dim, TextAnchor.MiddleCenter, false, true);
+            if (f.Segunda >= 0)
+            {
+                float wait = gun.SegundaEm, sx = cx - 150f, full = 1f - Mathf.Clamp01(wait / Mathf.Max(0.1f, gun.SegundaTotal));
+                var second = new Rect(sx - 34f, y - 10f, 68f, 68f);
+                Ui.Fill(second, new Color(0.03f, 0.03f, 0.05f, 0.7f), 9f);
+                Ui.Fill(new Rect(second.x, second.yMax - second.height * full, second.width, second.height * full), new Color(0.25f, 0.75f, 0.85f, wait <= 0f ? 0.85f : 0.3f), 9f);
+                Ui.Text(second, wait > 0f ? Mathf.CeilToInt(wait).ToString() : "F", 31f, Color.white, TextAnchor.MiddleCenter, true, true);
+                Ui.Text(new Rect(sx - 80f, second.yMax + 1f, 160f, 24f), Dados.Segunda[(int)me.Classe, f.Segunda], 16f, Ui.Dim, TextAnchor.MiddleCenter, false, true);
+            }
             for (int i = 0; i < f.Dashes; i++) Ui.Bar(new Rect(cx + 56f, box.yMax - 14f - i * 14f, 66f, 9f), Mathf.Clamp01(me.Move.DashCharge - i), new Color(0.6f, 0.9f, 1f));
             Ui.Text(new Rect(cx + 56f, box.y + 4f, 90f, 22f), "Shift", 16f, Ui.Dim, TextAnchor.MiddleLeft, false, true);
             // Munição.
@@ -132,7 +190,7 @@ namespace Fenda
                 Ui.Text(new Rect(w - 280f, y + 6f, 228f, 26f), "Carga", 18f, Ui.Dim, TextAnchor.MiddleRight);
                 Ui.Bar(new Rect(w - 280f, y + 34f, 228f, 14f), Mathf.Clamp01(gun.Carga), me.Cor);
             }
-            Ui.Text(new Rect(w - 280f, y + 48f, 228f, 22f), Dados.Arma[(int)me.Classe], 16f, Ui.Dim, TextAnchor.MiddleRight);
+            Ui.Text(new Rect(w - 280f, y + 48f, 228f, 22f), Dados.ArmaDe(me.Classe, f.Path), 16f, Ui.Dim, TextAnchor.MiddleRight);
         }
 
         static void Friends(Jogador me)
@@ -230,7 +288,12 @@ namespace Fenda
                 if (inside && Jogador.Todos.Count > 1) Line("Esperando o resto do grupo entrar...", Ui.Dim, 22f);
                 else if (!inside && Screen2(new Vector3(0f, 2.4f, room.Z0), out Vector2 at)) Ui.Text(new Rect(at.x - 100f, at.y - 20f, 200f, 40f), "▼", 40f, new Color(0.4f, 1f, 0.55f, 0.85f), TextAnchor.MiddleCenter, true, true);
             }
-            if (match.Fase.Value == Fase.Recompensa && !me.Escolhendo.Value) Line("Falta escolher: " + string.Join(", ", Jogador.Todos.FindAll(p => p.Escolhendo.Value).ConvertAll(p => p.Nome)), Ui.Dim, 22f);
+            if (match.Fase.Value == Fase.Recompensa && !me.Escolhendo.Value && Jogador.Todos.Exists(p => p.Escolhendo.Value)) Line("Falta escolher: " + string.Join(", ", Jogador.Todos.FindAll(p => p.Escolhendo.Value).ConvertAll(p => p.Nome)), Ui.Dim, 22f);
+            // Pegou uma arma nova: explica como usar por alguns segundos.
+            bool gun = me.Classe != Classe.Nenhuma && me.Ficha.ArmaNova;
+            if (gun && !s_hadGun) s_newGun = Time.time;
+            s_hadGun = gun;
+            if (gun && Time.time - s_newGun < 9f && match.Correndo) Line(Dados.DicaDe(me.Classe, me.Ficha.Path), Color.white, 22f);
             if (match.Fase.Value == Fase.Conversa) { Line("A Fenda vai abrir...", new Color(0.8f, 0.6f, 1f), 30f); Line(Dados.Dica[Mathf.Min(3, (int)me.Classe)], Color.white, 22f); }
         }
 

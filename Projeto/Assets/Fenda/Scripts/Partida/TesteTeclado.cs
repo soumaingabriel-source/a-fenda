@@ -107,6 +107,10 @@ namespace Fenda
             Check(Ammo() == full, $"R recarrega ({Ammo()})");
             yield return Tap(Key.Q); yield return new WaitForSeconds(0.2f);
             Check(me.Arma.HabilidadeEm > 0f, $"Q usa a habilidade (recarga {me.Arma.HabilidadeEm:0.0} s)");
+            m.ServerDar(me, Melhoria.SegundaB);
+            yield return new WaitForSeconds(0.3f);
+            yield return Tap(Key.F); yield return new WaitForSeconds(0.2f);
+            Check(me.Arma.SegundaEm > 0f, $"F usa a habilidade secundária (recarga {me.Arma.SegundaEm:0.0} s)");
             Mouse(default, false, true); yield return new WaitForSeconds(0.4f);
             Check(me.Classe != Classe.Cavaleiro || me.Has(Pose.Bloqueando), "botão direito mira ou bloqueia");
             Mouse(default);
@@ -118,7 +122,7 @@ namespace Fenda
             yield return Until(() => me.Ficha.Path >= 0, 3f);
             Check(me.Ficha.Path == 1 && me.Ficha.Level == 1, $"tecla 2 escolhe a segunda carta (caminho {me.Ficha.Path}, nível {me.Ficha.Level})");
             // Menu de testes: direto ao chefe; depois a votação com o teclado e a entrada na Cidade.
-            m.DebugIr(1, 4);
+            m.DebugIr(1, Mundo.SalasPorMundo);
             yield return Until(() => m.Fase.Value == Fase.Caminho, 8f);
             yield return Andar(me, m);
             yield return Until(() => Inimigo.Todos.Count > 0, 5f);

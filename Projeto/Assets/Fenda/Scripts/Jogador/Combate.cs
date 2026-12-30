@@ -4,11 +4,16 @@ using UnityEngine;
 
 namespace Fenda
 {
-    public enum Ataque : byte { Tiro, TiroFantasma, Golpe, GolpeForte, Onda, Investida, Fuzil, Trilho, Flecha, Carga, Armadilha, Torretas }
+    public enum Ataque : byte { Tiro, TiroFantasma, Golpe, GolpeForte, Onda, Investida, Fuzil, Trilho, Flecha, Carga, Armadilha, Torretas, Escopeta, Estocada, LancaVoa, LancaCrava, Faca, Chama, Dinamite, Duelo, Segunda }
+
+    /// <summary>O que pode ficar no chão por um tempo.</summary>
+    public enum Chao : byte { Fogo, Veneno, Cura, Flechas }
 
     public struct Acerto : INetworkSerializable
     {
         public const byte Fraco = 1, Fogo = 2;
+        /// <summary>Escopeta: quantos chumbos pegaram, nos bits de cima das marcas.</summary>
+        public int Chumbos => Mathf.Max(1, Marcas >> 2);
         public ulong Alvo;
         public Vector3 Ponto;
         public byte Marcas;
@@ -46,7 +51,7 @@ namespace Fenda
     /// <summary>Contas do host: dano, caminhos das classes, explosões, áreas e melhorias de dupla.</summary>
     public static class Combate
     {
-        sealed class Area { public Vector3 At; public float Radius, Dps, Until, Next; public bool Poison; public Jogador By; }
+        sealed class Area { public Vector3 At; public float Radius, Dps, Until, Next; public Chao Kind; public Jogador By; }
 
         static readonly List<Area> Areas = new List<Area>();
         static readonly List<Inimigo> Near = new List<Inimigo>();
@@ -67,11 +72,27 @@ namespace Fenda
             {
                 Ficha f = by.Ficha;
                 damage *= f.Damage;
+                if (f.Desespero > 0f && by.Hp.Value < f.MaxHp * 0.4f) damage *= 1f + f.Desespero;
                 crit = canCrit && Random.value < f.Crit;
                 if (crit) damage *= f.CritMul;
                 if (by.Classe == Classe.Soldado && target.Preso && Dupla(Melhoria.DuplaArmadilha)) { damage *= 2f; Testes.Conta("Pato sentado: dano dobrado"); }
             }
+            Vector3 from = target.Centro;
             target.Damage(damage, by, point, direction, crit, weak);
+            if (by != null && canCrit && by.Ficha.Faisca > 0f && Random.value < by.Ficha.Faisca) Pula(by, from, target, 1, 8f, damage * 0.5f);
+        }
+
+        /// <summary>Raio que salta para os inimigos mais próximos.</summary>
+        static void Pula(Jogador by, Vector3 from, Inimigo not, int count, float reach, float damage)
+        {
+            List<Inimigo> near = Perto(from, reach);
+            near.Remove(not);
+            near.Sort((a, b) => (a.Centro - from).sqrMagnitude.CompareTo((b.Centro - from).sqrMagnitude));
+            for (int i = 0; i < near.Count && i < count; i++)
+            {
+                Show(FxKind.Lightning, from, near[i].Centro);
+                near[i].Damage(damage, by, near[i].Centro, (near[i].Centro - from).normalized, false, false);
+            }
         }
 
         public static List<Inimigo> Perto(Vector3 at, float radius)
@@ -98,7 +119,7 @@ namespace Fenda
             s_depth--;
         }
 
-        public static void Onda(Jogador by, Vector3 at, float radius, float damage, float push, FxKind look)
+        public static void Onda(Jogador by, Vector3 at, float radius, float damage, float push, FxKind look, float stun = 0.5f)
         {
             Show(look, at, default, radius);
             foreach (Inimigo e in Perto(at, radius))
@@ -106,16 +127,16 @@ namespace Fenda
                 Vector3 away = e.transform.position - at; away.y = 0f;
                 Ferir(by, e, damage, e.Centro, away.normalized, false, false);
                 e.Push(away.normalized * push + Vector3.up * 2f);
-                e.Stun(0.5f);
+                e.Stun(stun);
             }
         }
 
-        static void Pool(Jogador by, Vector3 at, float radius, float dps, float seconds, bool poison)
+        static void Pool(Jogador by, Vector3 at, float radius, float dps, float seconds, Chao kind)
         {
-            Areas.RemoveAll(a => a.By == by && a.Poison == poison && Vector3.Distance(a.At, at) < 1.2f);
+            Areas.RemoveAll(a => a.By == by && a.Kind == kind && Vector3.Distance(a.At, at) < 1.2f);
             if (Areas.Count > 30) Areas.RemoveAt(0);
-            Areas.Add(new Area { At = at, Radius = radius, Dps = dps, Until = Time.time + seconds, Poison = poison, By = by });
-            Partida.Atual.PocaRpc(at, radius, seconds, poison);
+            Areas.Add(new Area { At = at, Radius = radius, Dps = dps, Until = Time.time + seconds, Kind = kind, By = by });
+            Partida.Atual.PocaRpc(at, radius, seconds, kind);
         }
 
         public static void Tick()
@@ -126,8 +147,16 @@ namespace Fenda
                 if (Time.time > a.Until || a.By == null) { Areas.RemoveAt(i); continue; }
                 if (Time.time < a.Next) continue;
                 a.Next = Time.time + 0.4f;
+                if (a.Kind == Chao.Cura)
+                {
+                    foreach (Jogador p in Jogador.Todos)
+                        if (p.Vivo && Vector3.Distance(p.transform.position, a.At) < a.Radius && p.Hp.Value < p.Ficha.MaxHp) { p.ServerHeal(a.Dps * 0.4f); Show(FxKind.Heal, p.Peito); }
+                    continue;
+                }
                 foreach (Inimigo e in Perto(a.At, a.Radius))
-                    if (a.Poison) e.Poison(a.By, a.Dps, 3f); else e.Burn(a.By, a.Dps, 1.5f);
+                    if (a.Kind == Chao.Veneno) e.Poison(a.By, a.Dps, 3f);
+                    else if (a.Kind == Chao.Fogo) e.Burn(a.By, a.Dps, 1.5f);
+                    else Ferir(a.By, e, a.Dps * 0.4f, e.Centro, Vector3.down, false);
             }
         }
 
@@ -166,6 +195,27 @@ namespace Fenda
                     Explodir(p, g.Fim, 4.4f * (eng ? 1.15f * f.Area : 1f), 115f * power);
                     break;
                 }
+                case Ataque.Escopeta: Chumbo(p, f, g); break;
+                case Ataque.Estocada: case Ataque.LancaVoa: Lanca(p, f, g); break;
+                case Ataque.LancaCrava: Onda(p, g.Fim, 3.6f * f.Area, 45f * f.Power, 6f, FxKind.Shockwave); break;
+                case Ataque.Faca:
+                    foreach (Acerto a in g.Acertos)
+                        if (Inimigo.Achar(a.Alvo) is Inimigo hit)
+                        {
+                            bool weak = (a.Marcas & Acerto.Fraco) != 0;
+                            if (f.Level >= 2) hit.Bleed(p, 3f * f.Power, 5);
+                            Ferir(p, hit, (f.Level switch { 1 => 17f, 2 => 12.5f, 3 => 11.5f, _ => 10f }) * f.Power * (weak ? 1.5f : 1f), a.Ponto, g.Direcao, weak);
+                        }
+                    break;
+                case Ataque.Chama: Chama(p, f, g); break;
+                case Ataque.Dinamite:
+                    Explodir(p, g.Fim, 5.6f, 135f * f.SegundaForca, FxKind.Explosion, true);
+                    Pool(p, g.Fim, 3.6f, 13f * f.SegundaForca, 4f, Chao.Fogo);
+                    break;
+                case Ataque.Duelo:
+                    foreach (Acerto a in g.Acertos) if (Inimigo.Achar(a.Alvo) is Inimigo hit) Ferir(p, hit, 85f * f.SegundaForca, a.Ponto, g.Direcao, true);
+                    break;
+                case Ataque.Segunda: Segunda(p, f, g); break;
                 case Ataque.Armadilha: Engenho.Criar(p, EngenhoTipo.Armadilha, g.Fim, p.Yaw); break;
                 case Ataque.Torretas:
                     if (!f.Is(2, 2)) break;
@@ -198,7 +248,7 @@ namespace Fenda
             {
                 float radius = (f.Level switch { 1 => 2f, 2 => 2.7f, 3 => 3f, _ => 5.4f }) * f.Area, boom = (f.Level switch { 1 => 20f, 2 => 26f, 3 => 30f, _ => 62f }) * f.Power;
                 Explodir(p, g.Fim, radius, boom, f.Level >= 4 ? FxKind.Nuke : FxKind.Explosion, f.Level >= 2);
-                if (f.Level >= 2) Pool(p, g.Fim, radius * 0.7f, 7f * f.Power, 2.5f, false);
+                if (f.Level >= 2) Pool(p, g.Fim, radius * 0.7f, 7f * f.Power, 2.5f, Chao.Fogo);
                 if (f.Level == 3)
                     for (int i = 0; i < 3; i++)
                         {
@@ -268,6 +318,86 @@ namespace Fenda
             }
         }
 
+        /// <summary>Habilidades da tecla F que o host resolve sozinho. As de arremesso chegam como explosão.</summary>
+        static void Segunda(Jogador p, Ficha f, Golpe g)
+        {
+            if (f.Segunda < 0) return;
+            float power = f.SegundaForca;
+            switch (p.Classe)
+            {
+                case Classe.Cavaleiro when f.Segunda == 0: Onda(p, g.Fim, 5.8f, 100f * power, 11f, FxKind.Smash, 1.4f); break;
+                case Classe.Cavaleiro:
+                    Onda(p, g.Fim, 8f, 25f * power, 5f, FxKind.Shout, 2f);
+                    foreach (Jogador friend in Jogador.Todos)
+                        if (friend.Vivo && Vector3.Distance(friend.transform.position, g.Fim) < 16f) { friend.ServerHeal(30f * power); Show(FxKind.Heal, friend.Peito); }
+                    break;
+                case Classe.Soldado when f.Segunda == 0:
+                    for (int i = 0; i < 6; i++)
+                    {
+                        Vector2 off = i == 0 ? Vector2.zero : Random.insideUnitCircle * 4f;
+                        Vector3 at = Mundo.NoChao(g.Fim + new Vector3(off.x, 0f, off.y));
+                        Partida.Atual.Depois(0.35f + i * 0.2f, () => Partida.Atual.MissilRpc(at + new Vector3(4f, 26f, -6f), at, 0.55f));
+                        Partida.Atual.Depois(0.9f + i * 0.2f, () => { if (p != null) Explodir(p, at + Vector3.up * 0.3f, 3.6f, 62f * power, FxKind.Missile); });
+                    }
+                    break;
+                case Classe.Soldado: Pool(p, g.Fim, 4.5f, 9f * power, 8f, Chao.Cura); break;
+                case Classe.Cacadora when f.Segunda == 0: Pool(p, g.Fim, 5f, 48f * power, 4f, Chao.Flechas); break;
+                case Classe.Cacadora:
+                    Show(FxKind.Smoke, g.Fim, default, 6f);
+                    p.Invulneravel = Time.time + 2f;
+                    foreach (Inimigo e in Perto(g.Fim, 6.5f)) { e.Stun(2.4f * Mathf.Sqrt(power)); Ferir(p, e, 20f * power, e.Centro, Vector3.up, false, false); }
+                    break;
+            }
+        }
+
+        static void Chumbo(Jogador p, Ficha f, in Golpe g)
+        {
+            bool first = true;
+            foreach (Acerto a in g.Acertos)
+            {
+                Inimigo hit = Inimigo.Achar(a.Alvo);
+                if (hit == null) continue;
+                bool weak = (a.Marcas & Acerto.Fraco) != 0;
+                float far = Mathf.Lerp(1f, 0.4f, Mathf.InverseLerp(9f, 26f, Vector3.Distance(g.Origem, a.Ponto)));
+                Ferir(p, hit, a.Chumbos * 11f * f.Power * far * (weak ? 1.5f : 1f), a.Ponto, g.Direcao, weak);
+                if (f.Level >= 2) hit.Push(g.Direcao * (4f + f.Level * 2f));
+                if (f.Level < 3) continue;
+                hit.Burn(p, 8f * f.Power, 3f);
+                if (first) Explodir(p, a.Ponto, 2.2f * f.Area, 20f * f.Power, FxKind.Explosion, true);
+                first = false;
+            }
+        }
+
+        static void Lanca(Jogador p, Ficha f, in Golpe g)
+        {
+            // Arremesso: a carga vai de 0 a 1, e negativa na volta.
+            float damage = g.Tipo == Ataque.LancaVoa ? Mathf.Lerp(60f, 130f, Mathf.Abs(g.Carga)) * (g.Carga < 0f ? 0.6f : 1f) : f.Level >= 3 ? 34f : 58f;
+            foreach (Acerto a in g.Acertos)
+            {
+                Inimigo hit = Inimigo.Achar(a.Alvo);
+                if (hit == null) continue;
+                bool weak = (a.Marcas & Acerto.Fraco) != 0;
+                if (Dupla(Melhoria.DuplaMarca)) { hit.Mark(5f); Show(FxKind.Mark, hit.Centro, p.Olho); }
+                Ferir(p, hit, damage * f.Power * (weak ? 1.5f : 1f), a.Ponto, g.Direcao, weak);
+                hit.Push(g.Direcao * (g.Tipo == Ataque.LancaVoa ? 7f : 3f));
+                if (f.Level >= 4) Pula(p, a.Ponto, hit, 3, 8f * f.Area, 20f * f.Power);
+            }
+        }
+
+        static void Chama(Jogador p, Ficha f, in Golpe g)
+        {
+            float tick = (f.Level switch { 1 => 13f, 2 => 15f, 3 => 22f, _ => 29f }) * f.Power, burn = (f.Level switch { 1 => 8f, 2 => 10f, 3 => 17f, _ => 22f }) * f.Power;
+            foreach (Acerto a in g.Acertos)
+            {
+                Inimigo hit = Inimigo.Achar(a.Alvo);
+                if (hit == null) continue;
+                hit.Burn(p, burn, 3f);
+                Ferir(p, hit, tick, a.Ponto, g.Direcao, false);
+            }
+            // A carga marca, de tempos em tempos, a hora de deixar fogo no chão.
+            if (f.Level >= 2 && g.Carga > 0.5f) Pool(p, g.Fim, (f.Level >= 4 ? 2.8f : 1.9f) * f.Area, 9f * f.Power, 2.5f, Chao.Fogo);
+        }
+
         static void Fuzil(Jogador p, Ficha f, in Golpe g)
         {
             float damage = g.Tipo == Ataque.Trilho ? 78f * f.Power : f.Path == 0 ? (f.Level switch { 1 => 14f, 2 => 14f, 3 => 14.5f, _ => 15.5f }) * Mathf.Lerp(1f, f.Power, 0.6f) : f.Path == 1 ? 17f : 14.5f;
@@ -307,17 +437,28 @@ namespace Fenda
             {
                 float radius = (f.Level switch { 2 => 2.6f, 3 => 3f, _ => 5.5f }) * f.Area;
                 Show(FxKind.PoisonBoom, g.Fim, default, radius);
-                Pool(p, g.Fim, radius, (f.Level >= 4 ? 22f : 12f) * f.Power, f.Level >= 4 ? 5f : 3.5f, true);
+                Pool(p, g.Fim, radius, (f.Level >= 4 ? 22f : 12f) * f.Power, f.Level >= 4 ? 5f : 3.5f, Chao.Veneno);
             }
             if (giant && f.Level >= 2) Onda(p, g.Fim, (f.Level switch { 2 => 2.6f, 3 => 3.8f, _ => 6.5f }) * f.Area, damage * 0.35f, 6f, FxKind.Shockwave);
         }
 
         /// <summary>O que acontece quando alguém mata: cura, contagem e efeitos de quem morreu.</summary>
-        public static void Abateu(Jogador by, Inimigo dead)
+        public static void Abateu(Jogador by, Inimigo dead, bool weak = false)
         {
             if (by == null) return;
             Ficha f = by.Ficha;
             by.Abates.Value++;
+            by.ServerAbate(dead, weak);
+            if (f.Estouro > 0f && Random.value < f.Estouro)
+            {
+                Vector3 boom = dead.Centro;
+                Partida.Atual.Depois(0.07f, () => { if (by != null) Explodir(by, boom, 3.4f, 45f); });
+            }
+            if (dead.Queimando && f.ArmaNova && f.Level >= 3 && by.Classe == Classe.Soldado)
+            {
+                Vector3 boom = dead.Centro;
+                Partida.Atual.Depois(0.06f, () => { if (by != null) Explodir(by, boom, 3.4f * f.Area, 42f * f.Power, FxKind.Explosion, true); });
+            }
             by.ServerHeal(f.KillHeal);
             if (dead.Sangrando && f.Path == 0 && by.Classe == Classe.Cavaleiro)
             {
@@ -331,7 +472,7 @@ namespace Fenda
             if (dead.Envenenado && f.Is(1, 4) && by.Classe == Classe.Cacadora)
             {
                 Vector3 at = dead.Centro;
-                Partida.Atual.Depois(0.08f, () => { Explodir(by, at, 4f * f.Area, 55f * f.Power, FxKind.PoisonBoom); Pool(by, at, 4f * f.Area, 18f * f.Power, 4f, true); });
+                Partida.Atual.Depois(0.08f, () => { Explodir(by, at, 4f * f.Area, 55f * f.Power, FxKind.PoisonBoom); Pool(by, at, 4f * f.Area, 18f * f.Power, 4f, Chao.Veneno); });
             }
         }
     }

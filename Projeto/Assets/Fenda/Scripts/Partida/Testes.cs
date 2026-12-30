@@ -124,7 +124,10 @@ namespace Fenda
                 {
                     s_given = true;
                     int path = int.TryParse(Config.Argument("-caminho"), out int c) ? c : 0;
-                    foreach (Jogador p in Jogador.Todos) for (int i = 0; i < Give; i++) m.ServerDar(p, (Melhoria)path);
+                    foreach (Jogador p in Jogador.Todos) for (int i = 0; i < Give; i++) m.ServerDar(p, Dados.CartaDoCaminho(path));
+                    // -segunda 0 ou 1: já começa com a habilidade da tecla F.
+                    if (int.TryParse(Config.Argument("-segunda"), out int second)) foreach (Jogador p in Jogador.Todos) m.ServerDar(p, second == 0 ? Melhoria.SegundaA : Melhoria.SegundaB);
+                    m.DeTeste.Value = true;
                 }
                 if (Go != null && !s_gone && m.Fase.Value == Fase.Conversa) { s_gone = true; m.DebugIr(Go[0] - '0', Go[1] - '0'); }
             }
@@ -136,7 +139,7 @@ namespace Fenda
                 s_ended++;
                 s_given = s_gone = false;
                 string who = "";
-                foreach (Jogador p in Jogador.Todos) who += $" | {p.Classe} caminho {p.Ficha.Path} nível {p.Ficha.Level}, {p.Abates.Value} abates, {p.DanoTotal.Value:0} de dano";
+                foreach (Jogador p in Jogador.Todos) who += $" | {p.Classe} caminho {p.Ficha.Path} nível {p.Ficha.Level}, {p.Abates.Value} abates, {p.DanoTotal.Value:0} de dano, {p.Pontos.Value} pontos";
                 Debug.Log($"[TESTE] RUN {s_ended} {(m.Vitoria.Value ? "VITÓRIA" : "DERROTA")} em {m.Tempo.Value:0} s, erros {s_errors}{who}");
                 return;
             }
