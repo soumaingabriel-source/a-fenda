@@ -26,7 +26,9 @@ namespace Fenda
         {
             string key = $"{name}|{ColorUtility.ToHtmlStringRGB(tint)}|{tile:0.00}|{wear:0.00}|{glow:0.0}";
             if (Cache.TryGetValue(key, out Material found) && found != null) return found;
-            var made = new Material(Get(name)) { name = key };
+            Material source = Get(name);
+            if (source == null) return Flat(tint);
+            var made = new Material(source) { name = key };
             made.SetColor("_BaseColor", made.GetColor("_BaseColor") * tint);
             made.SetTextureScale("_BaseMap", Vector2.one * tile);
             if (wear >= 0f)

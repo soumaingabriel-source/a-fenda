@@ -19,8 +19,27 @@ namespace Fenda
 
         public static CorpoInimigo Criar(Inimigo e) => e.Kind switch
         {
-            Bicho.Robo => new CorpoRobo(e), Bicho.Drone => new CorpoDrone(e), Bicho.Cao => new CorpoCao(e), Bicho.Guindaste => new CorpoGuindaste(e), _ => new CorpoHumano(e)
+            Bicho.Robo => new CorpoRobo(e), Bicho.Drone => new CorpoDrone(e), Bicho.Cao => new CorpoCao(e), Bicho.Guindaste => new CorpoGuindaste(e),
+            Bicho.Barril => new CorpoBarril(e), Bicho.Mina => new CorpoMina(e), Bicho.Espectro => new CorpoEspectro(e), Bicho.Antena => new CorpoAntena(e), Bicho.Compactador => new CorpoCompactador(e), _ => new CorpoHumano(e)
         };
+
+        Elite _elite;
+        Transform _bubble;
+
+        /// <summary>Elite: anel e luz da cor do tipo, para reconhecer de longe.</summary>
+        public void Vestir(Elite elite)
+        {
+            _elite = elite;
+            if (elite == Elite.Nenhum) return;
+            Color c = Elites.Cor[(int)elite];
+            Transform aura = Kit.Group(E.transform, "Elite", Vector3.up * (E.Kind == Bicho.Drone ? -0.5f : 0.06f));
+            Kit.Ring(aura, Vector3.zero, E.Dados.Radius * 2.3f, Mats.Add(new Color(c.r, c.g, c.b, 0.95f)), 0.16f);
+            Kit.Ring(aura, Vector3.zero, E.Dados.Radius * 1.7f, Mats.Add(new Color(c.r, c.g, c.b, 0.5f)), 0.1f);
+            var light = Kit.Group(aura, "Luz", Vector3.up * 1f).gameObject.AddComponent<Light>();
+            light.color = c; light.range = 6f; light.intensity = 9f; light.shadows = LightShadows.None;
+            if (elite == Elite.Blindado)
+                for (int i = 0; i < 5; i++) Kit.Box(aura, Quaternion.Euler(0f, i * 72f, 0f) * Vector3.forward * (E.Dados.Radius + 0.35f) + Vector3.up * E.Dados.Height * 0.55f, new Vector3(0.4f, 0.55f, 0.06f), Mats.Var("arma_metal", c, 1.5f, 0.2f), new Vector3(0f, i * 72f, 0f), "Placa");
+        }
 
         protected Alvo Zone(Transform parent, Vector3 at, float radius, bool weak, float height = 0f)
         {
@@ -46,9 +65,17 @@ namespace Fenda
                 for (int i = 0; i < 3; i++) Kit.Ring(_net, Vector3.up * (0.15f + i * 0.45f), E.Raio * (1.7f - i * 0.25f), Mats.Add(new Color(1f, 0.75f, 0.25f, 0.8f)), 0.1f, new Vector3(i * 9f, i * 40f, 0f));
             }
             else if (!trapped && _net != null) { Object.Destroy(_net.gameObject); _net = null; }
+            bool guarded = E.Tem(Mal.Escudo) && !E.Suporte;
+            if (guarded && _bubble == null)
+            {
+                _bubble = Kit.Ball(E.transform, Vector3.up * (E.Kind == Bicho.Drone ? 0f : E.Dados.Height * 0.5f), new Vector3(E.Dados.Radius * 3.4f, Mathf.Max(1.2f, E.Dados.Height * 1.25f), E.Dados.Radius * 3.4f), Mats.Add(new Color(0.55f, 0.35f, 1f, 0.12f)));
+                Kit.NoShadow(_bubble);
+            }
+            else if (!guarded && _bubble != null) { Object.Destroy(_bubble.gameObject); _bubble = null; }
             if (Time.time < _nextFx) return;
             _nextFx = Time.time + 0.11f;
             Vector3 at = E.Centro + Random.insideUnitSphere * E.Raio;
+            if (_elite != Elite.Nenhum) Fx.Glow(E.transform.position + Quaternion.Euler(0f, Random.value * 360f, 0f) * Vector3.forward * E.Raio * 2f, Vector3.up * 1.5f, Elites.Cor[(int)_elite], 0.16f, 0.8f);
             if (E.Tem(Mal.Sangue)) Fx.Chips(at, Vector3.down, Fx.Blood, 1, 0.05f, 0.3f);
             if (E.Tem(Mal.Veneno)) Fx.Glow(at, Vector3.up * 0.8f, Fx.Venom, 0.2f, 0.7f);
             if (E.Tem(Mal.Fogo)) { Fx.Glow(at, Vector3.up * 1.6f, Fx.Fire, 0.35f, 0.5f); Fx.Glow(at, Vector3.up * 1.2f, new Color(1f, 0.8f, 0.3f), 0.18f, 0.4f); }
@@ -76,8 +103,8 @@ namespace Fenda
 
         public CorpoHumano(Inimigo e) : base(e)
         {
-            float scale = e.Kind switch { Bicho.Brutamontes => 1.38f, Bicho.Rei => 1.85f, _ => 1f };
-            _body = Boneco.Criar(Root, e.Dados.Fala, scale);
+            float scale = e.Kind switch { Bicho.Brutamontes => 1.38f, Bicho.Rei => 1.85f, Bicho.Carcereiro => 1.72f, _ => 1f };
+            _body = Boneco.Criar(Root, e.Kind == Bicho.Carcereiro ? "brutamontes" : e.Dados.Fala, scale);
             _weapon = Kit.Group(Root, "Arma");
             Material iron = Mats.Var("castelo_ferro", new Color(1.2f, 1.2f, 1.25f), 2f, 0.4f), wood = Mats.Var("castelo_madeira", Color.white, 2f), gold = Mats.Var("arma_metal", new Color(1.2f, 0.85f, 0.35f), 2f, 0.2f);
             Zone(e.transform, Vector3.up * e.Dados.Height * 0.5f, e.Raio, false, e.Dados.Height * 0.95f);
@@ -103,6 +130,22 @@ namespace Fenda
                     // O ponto brilhante nas costas entrega a fraqueza.
                     Kit.Ball(e.transform, new Vector3(0f, 1.55f, -0.62f), new Vector3(0.34f, 0.42f, 0.16f), Mats.Glow(new Color(1f, 0.45f, 0.1f), 3f));
                     break;
+                case Bicho.Carcereiro:
+                {
+                    // Bola de ferro na ponta da corrente, capuz e um molho de chaves que não abre nada.
+                    Kit.Tube(_weapon, new Vector3(0f, 0f, 0.1f), 0.045f, 0.8f, wood, new Vector3(90f, 0f, 0f));
+                    for (int i = 0; i < 6; i++) Kit.Ring(_weapon, new Vector3(0f, 0f, 0.55f + i * 0.14f), 0.08f, iron, 0.35f, new Vector3(0f, 0f, i * 90f));
+                    Transform ball = Kit.Ball(_weapon, new Vector3(0f, 0f, 1.6f), 0.62f, iron);
+                    for (int i = 0; i < 10; i++) Kit.Tube(_weapon, ball.localPosition + Quaternion.Euler(i * 47f, i * 83f, 0f) * Vector3.forward * 0.34f, 0.06f, 0.2f, iron, Quaternion.FromToRotation(Vector3.up, Quaternion.Euler(i * 47f, i * 83f, 0f) * Vector3.forward).eulerAngles, 0.05f, 5);
+                    Kit.Ball(_weapon, ball.localPosition, 0.66f, Mats.Add(new Color(1f, 0.45f, 0.1f, 0.35f)));
+                    _body.Hold("SegurarEspada");
+                    Transform top = _body.Cabeca != null ? _body.Cabeca : e.transform;
+                    Transform hood = Kit.Tube(top, Vector3.zero, 0.24f, 0.55f, Mats.Var("castelo_tecido", new Color(0.35f, 0.06f, 0.07f), 2f), default, 0.12f, 10);
+                    hood.position = top.position + Vector3.up * 0.32f * scale; hood.rotation = Quaternion.identity;
+                    foreach (int s in new[] { -1, 1 }) { Transform eye = Kit.Ball(top, Vector3.zero, 0.07f, Mats.Glow(new Color(1f, 0.6f, 0.15f), 5f)); eye.position = top.position + new Vector3(s * 0.1f, 0.12f, 0f) * scale - Vector3.forward * 0.22f * scale; }
+                    Kit.Ring(e.transform, new Vector3(0.55f, 1.35f, 0.3f), 0.16f, gold, 0.2f, new Vector3(90f, 0f, 0f));
+                    break;
+                }
                 case Bicho.Rei:
                     Kit.Blade(_weapon, Vector3.forward * 0.15f, 0.3f, 0.07f, 2.3f, Mats.Var("arma_metal", new Color(0.75f, 0.7f, 0.95f), 1.5f, 0.2f));
                     Kit.Box(_weapon, Vector3.forward * 0.8f, new Vector3(0.05f, 0.09f, 1.3f), Mats.Glow(new Color(0.65f, 0.25f, 1f), 3f));
@@ -121,7 +164,7 @@ namespace Fenda
             }
             if (e.Kind != Bicho.Rei)
             {
-                float size = e.Kind == Bicho.Brutamontes ? 0.42f : 0.3f;
+                float size = e.Kind == Bicho.Brutamontes ? 0.42f : e.Kind == Bicho.Carcereiro ? 0.62f : 0.3f;
                 Alvo head = Zone(_body.Cabeca != null ? _body.Cabeca : e.transform, _body.Cabeca != null ? Vector3.zero : Vector3.up * 1.6f, size * 0.62f, e.Kind != Bicho.Brutamontes);
                 head.transform.position += Vector3.up * 0.1f * scale;
             }
@@ -186,6 +229,31 @@ namespace Fenda
                     Som(ProceduralAudio.WarnHeavy(), 0.7f);
                     Partida.Atual.Depois(seconds - 0.14f, () => { if (_body != null && E.Vivo) _body.Play("Golpe3", 1.5f); });
                     break;
+                case Fenda.Ato.Corrente:
+                    _body.Play("Preparar");
+                    Fx.WarnLane(a, b, 2f, 18f, seconds);
+                    Som(ProceduralAudio.Chain(), 0.9f, 60f);
+                    Partida.Atual.Depois(seconds, () =>
+                    {
+                        if (_body == null || !E.Vivo) return;
+                        _body.Play("Golpe1");
+                        Vector3 from = _body.MaoDireita, to = a + b * 18f + Vector3.up * 1.1f;
+                        for (int i = 0; i < 24; i++) Fx.Sparks(Vector3.Lerp(from, to, i / 24f), Vector3.up, Fx.Gold, 2, 0.5f);
+                        Fx.Line(from, to, new Color(0.9f, 0.75f, 0.55f, 1f), 0.16f, 0.45f);
+                        Som(ProceduralAudio.Clang(), 0.9f, 60f, 0.7f);
+                    });
+                    break;
+                case Fenda.Ato.Giro:
+                    _body.Play("Erguer");
+                    Fx.Warn(a, b.x, seconds);
+                    Som(ProceduralAudio.WarnHeavy(), 0.8f, 60f);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float late = seconds + i * 0.62f;
+                        Partida.Atual.Depois(late - 0.1f, () => { if (_body != null && E.Vivo) { _body.Play("Golpe3", 1.5f); Som(ProceduralAudio.Swing(2), 0.9f, 50f, 0.6f); } });
+                        if (i > 0) Fx.Warn(a, b.x, late);
+                    }
+                    break;
                 case Fenda.Ato.Espadada:
                     _body.Play("Erguer");
                     Fx.Warn(a, b.x, seconds, new Color(1f, 0.15f, 0.3f));
@@ -220,8 +288,8 @@ namespace Fenda
 
         public override void Impacto(float freeze, bool hard)
         {
-            _body.Impact(E.Chefe ? 0f : freeze + 0.03f);
-            if (hard && !E.Chefe) _body.Play("Dano");
+            _body.Impact(E.Grande ? 0f : freeze + 0.03f);
+            if (hard && !E.Grande) _body.Play("Dano");
         }
 
         public override void Morrer(Vector3 push, float amount)

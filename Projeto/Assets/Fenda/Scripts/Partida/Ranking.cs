@@ -11,7 +11,7 @@ namespace Fenda
         public const int PontoFraco = 40, Queda = 300, Levantar = 250, SemCair = 150, Vitoria = 5000;
         public const float ComboSegundos = 4.5f;
 
-        public static int Valor(Bicho b) => b switch { Bicho.Brutamontes => 350, Bicho.Besteiro or Bicho.Robo => 130, Bicho.Drone or Bicho.Cao => 120, _ => 100 };
+        public static int Valor(Bicho b) => b switch { Bicho.Carcereiro or Bicho.Compactador => 1500, Bicho.Espectro or Bicho.Antena => 220, Bicho.Barril or Bicho.Mina => 60, Bicho.Brutamontes => 350, Bicho.Besteiro or Bicho.Robo => 130, Bicho.Drone or Bicho.Cao => 120, _ => 100 };
 
         /// <summary>Cada abate seguido vale 10% a mais, até o triplo.</summary>
         public static float Vezes(int combo) => 1f + 0.1f * Mathf.Clamp(combo - 1, 0, 20);
@@ -31,10 +31,10 @@ namespace Fenda
     public sealed class Registro
     {
         public string id = "", nome = "", data = "";
-        public int classe, caminho = -1, nivel, pontos, mundo = 1, sala = 1, tempo, abates, jogadores = 1;
+        public int classe, caminho = -1, nivel, pontos, mundo = 1, sala = 1, tempo, abates, jogadores = 1, fundo, perigo;
         public bool venceu;
 
-        public string FoiAte => venceu ? "Fechou a Fenda" : $"{(mundo == 2 ? "Cidade" : "Castelo")}, {(sala > Mundo.SalasPorMundo ? mundo == 2 ? "Guindaste" : "Rei" : "sala " + sala)}";
+        public string FoiAte => venceu ? fundo > 0 ? $"Fechou no fundo {fundo}" : "Fechou a Fenda" : $"{(fundo > 0 ? $"Fundo {fundo}, " : "")}{(mundo == 2 ? "Cidade" : "Castelo")}, {(sala > Mundo.SalasPorMundo ? mundo == 2 ? "Guindaste" : "Rei" : "sala " + sala)}";
         public string Tempo => $"{tempo / 60}:{tempo % 60:00}";
         public string Estilo => caminho >= 0 ? $"{Dados.Nome[classe]} · {Dados.Caminho[classe, caminho]} {nivel}" : Dados.Nome[classe];
     }
@@ -84,6 +84,8 @@ namespace Fenda
             if (r.classe < 0 || r.classe >= Dados.Classes || r.caminho < -1 || r.caminho >= Dados.Caminhos || r.mundo < 1 || r.mundo > 2) return false;
             r.nome = Config.CleanName(r.nome);
             r.nivel = Mathf.Clamp(r.nivel, 0, 4);
+            r.fundo = Mathf.Clamp(r.fundo, 0, 99);
+            r.perigo = Mathf.Clamp(r.perigo, 0, 2);
             r.sala = Mathf.Clamp(r.sala, 1, Mundo.SalasPorMundo + 1);
             r.tempo = Mathf.Clamp(r.tempo, 0, 359999);
             r.jogadores = Mathf.Clamp(r.jogadores, 1, Sessao.MaxPlayers);

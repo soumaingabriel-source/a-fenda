@@ -1,12 +1,19 @@
 # FALAS DE A FENDA
 # Edite à vontade: uma fala por linha, no formato   evento | fala
 # Várias linhas com o mesmo evento = o jogo sorteia uma delas.
-# Eventos: ver esqueleto, ver besteiro, ver brutamontes, ver robo, ver drone, ver cao,
+# Eventos: ver esqueleto, ver besteiro, ver brutamontes, ver robo, ver drone, ver cao, ver barril, ver mina, ver espectro, ver antena, ver carcereiro, ver compactador,
 #          mundo 1, mundo 2, chefe rei, chefe guindaste, cair, levantar, nivel4,
 #          com pistoleiro, com cavaleiro, com soldado, com cacadora  (papo na sala de espera)
 # Na build este arquivo fica em "A Fenda_Data/StreamingAssets/falas.txt".
 
 [pistoleiro]
+ver barril | Um barril com pernas. E eu achando que tinha parado de beber.
+ver barril | Se correr atrás de mim, morre no caminho.
+ver mina | Essa bola tá vindo pra cá sozinha?
+ver espectro | Fantasma eu não cobro, atiro de graça.
+ver antena | Isso aí pega novela?
+ver carcereiro | Já fugi de cadeia com guarda mais feio que esse.
+ver compactador | Esse trem saiu do trilho faz tempo.
 ver esqueleto | Esse aí tá precisando de um prato de comida.
 ver esqueleto | Já vi defunto mais bem vestido.
 ver besteiro | Arminha de corda? Que gracinha.
@@ -34,6 +41,13 @@ com cacadora | Arco e flecha? Você veio de ônibus de excursão?
 com cacadora | Se acertar meu chapéu, a gente conversa sério.
 
 [cavaleiro]
+ver barril | O vinho se rebelou!
+ver barril | Eu avisei pra não deixarem a adega aberta.
+ver mina | Que ouriço de ferro é esse?
+ver espectro | Volta pro lençol, covarde!
+ver antena | Um varal que protege os outros. Corta o varal!
+ver carcereiro | Esse aí me deve três dias de pão e água.
+ver compactador | Um dragão de lata! Finalmente um dragão!
 ver esqueleto | Ossos insolentes! Voltem já pro túmulo!
 ver esqueleto | Esse eu conheço. Me devia dinheiro.
 ver besteiro | Covarde! Desce aqui e luta feito gente!
@@ -61,6 +75,13 @@ com cacadora | Fique atrás do escudo. E cuidado com as minhas costas.
 com cacadora | Senhora, essa flecha está apontada pra mim.
 
 [soldado]
+ver barril | Contato! É... um barril?
+ver barril | Artefato explosivo correndo. Repito: correndo.
+ver mina | Mina móvel. Quem foi o gênio?
+ver espectro | Alvo flutuante dando cobertura. Prioridade.
+ver antena | Derruba a antena que o resto cai fácil.
+ver carcereiro | Grandão com bola de ferro. Mantenham distância.
+ver compactador | Blindado na frente, macio atrás. Flanqueia!
 ver esqueleto | Contato! O inimigo tá... só o osso.
 ver esqueleto | Ninguém falou de esqueleto no briefing.
 ver besteiro | Atirador na frente! Com uma... besta? Sério?
@@ -88,6 +109,13 @@ com cacadora | Silenciosa. Gostei. Fica na frente.
 com cacadora | Essa armadilha aí tá marcada no mapa, né? Né?
 
 [cacadora]
+ver barril | Presa que corre na minha direção. Que gentileza.
+ver barril | Esse bicho não tem nem cabeça pra eu acertar.
+ver mina | Tatu-bola não tem espinho. Isso não é tatu-bola.
+ver espectro | Não deixa pegada. Odeio quando não deixa pegada.
+ver antena | Que árvore feia.
+ver carcereiro | Esse cheiro... faz quantos anos que ele não toma banho?
+ver compactador | O rabo dele brilha. Bicho que brilha atrás, a gente acerta atrás.
 ver esqueleto | Já limpei essa caça. Alguém remontou.
 ver esqueleto | Sem carne não tem graça.
 ver besteiro | Arco preguiçoso. Tem até gatilho.

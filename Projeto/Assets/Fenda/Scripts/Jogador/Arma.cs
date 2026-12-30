@@ -42,11 +42,20 @@ namespace Fenda
         {
             _cooldown -= dt;
             Step(cmd, dt);
-            if (cmd.Ability && _cooldown <= 0f && Habilidade()) _cooldown = HabilidadeTotal;
+            if (cmd.Ability && _cooldown <= 0f && Habilidade()) _cooldown = Eco() ? 0.25f : HabilidadeTotal;
             _second -= dt;
-            if (cmd.Second && _second <= 0f && F.Segunda >= 0 && Segunda()) _second = SegundaTotal;
+            if (cmd.Second && _second <= 0f && F.Segunda >= 0 && Segunda()) _second = Eco() ? 0.25f : SegundaTotal;
             Duelo(dt);
             Salto(dt);
+        }
+
+        /// <summary>Relíquia Eco: às vezes a habilidade volta na hora.</summary>
+        bool Eco()
+        {
+            if (!F.Tem(Melhoria.Eco) || Random.value > 0.35f) return false;
+            Fx.Ring(P.Peito, 0.2f, 1.6f, new Color(0.8f, 0.5f, 1f, 0.9f), 0.35f, 0.15f);
+            Sfx.Flat(ProceduralAudio.Ready(), 0.6f, 1.3f);
+            return true;
         }
 
         // ---------- habilidades que servem para mais de uma arma ----------
@@ -94,6 +103,7 @@ namespace Fenda
                     return true;
                 }
                 case Classe.Pistoleiro:
+                    _duel.Clear(); // com o Eco dá para usar de novo antes de o primeiro duelo acabar
                     foreach (Inimigo e in Inimigo.Todos)
                         if (e.Vivo && Vector3.Angle(Cam.forward, e.Centro - Cam.position) < 55f && !Physics.Linecast(Cam.position, e.Centro, Camadas.Solido)) _duel.Add(e);
                     if (_duel.Count == 0) return false;

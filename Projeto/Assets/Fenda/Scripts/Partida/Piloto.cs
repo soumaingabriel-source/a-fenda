@@ -18,6 +18,8 @@ namespace Fenda
         static Vector3 s_goal, s_last;
         static bool s_wasHeld;
         static Inimigo s_target;
+        static float s_slide, s_altar, s_buy;
+        static readonly int Deep = int.TryParse(Config.Argument("-fundo"), out int d) ? d : 0;
 
         public static Comando Decidir(Jogador me)
         {
@@ -41,10 +43,28 @@ namespace Fenda
             if (phase == Fase.Recompensa && me.Escolhendo.Value && match.MinhaOferta != null)
             {
                 s_pick += Time.deltaTime;
-                if (s_pick > 1f) { s_pick = 0f; me.EscolherRpc(me.Ficha.Path < 0 ? (Path >= 0 ? Path : Random.Range(0, Dados.Caminhos)) : Escolha(me, match.MinhaOferta)); }
+                if (s_pick > 1f) { s_pick = 0f; me.EscolherRpc(Dados.EhReliquia(match.MinhaOferta[0]) ? Random.Range(0, 3) : me.Ficha.Path < 0 ? (Path >= 0 ? Path : Random.Range(0, Dados.Caminhos)) : Escolha(me, match.MinhaOferta)); }
                 return cmd;
             }
-            if (phase == Fase.Votacao && match.MeuVoto < 0) { match.MeuVoto = Random.Range(0, 3); me.VotarRpc(match.MeuVoto); return cmd; }
+            if (phase == Fase.Votacao && match.MeuVoto < 0) { match.MeuVoto = match.Decidindo ? match.Fundo.Value < Deep ? 1 : 0 : Random.Range(0, 3); me.VotarRpc(match.MeuVoto); return cmd; }
+            if (phase == Fase.Loja && me.Escolhendo.Value && match.LojaPrecos != null)
+            {
+                s_buy += Time.deltaTime;
+                if (s_buy < 0.7f) return cmd;
+                s_buy = 0f;
+                int[] price = match.LojaPrecos;
+                int money = me.Cacos.Value, slot = 5;
+                if (me.Hp.Value < me.Ficha.MaxHp * 0.6f && money >= price[3]) slot = 3;
+                else for (int i = 2; i >= 0; i--) if (match.LojaCartas[i] != 255 && money >= price[i]) slot = i;
+                me.ComprarRpc(slot);
+                return cmd;
+            }
+            if (phase == Fase.Luta) s_altar = 0f;
+            else if (phase == Fase.Caminho && match.Altar.Value != Vector3.zero && me.Vivo && me.OwnerClientId == 0 && (Config.Flag("-altar") || match.Sala.Value % 2 == 1) && (s_altar += Time.deltaTime) < 14f)
+            {
+                if (Vector3.Distance(match.Altar.Value, me.transform.position) < 2.6f) cmd.Use = true; else Walk(me, match.Altar.Value, ref cmd);
+                return cmd;
+            }
             if (me.EstadoNet.Value == Estado.Caido) { cmd.Use = true; return cmd; }
             if (NaoAjuda && phase == Fase.Luta) return cmd; // teste: fica olhando o amigo no chão
             if (!me.Vivo) return cmd;
@@ -91,6 +111,8 @@ namespace Fenda
                 float d = Vector3.Distance(e.Centro, me.Peito);
                 if (Physics.Linecast(me.Olho, e.Centro, Camadas.Solido)) d += 25f;
                 if (me.Classe == Classe.Cavaleiro && e.Kind == Bicho.Drone) d += 12f;
+                if (e.Suporte && me.Classe != Classe.Cavaleiro) d *= 0.6f;
+                if (e.Bomba && me.Classe != Classe.Cavaleiro) d *= d < 5f ? 0.4f : 0.8f;
                 if (e == s_target) d *= 0.8f;
                 if (d < score) { score = d; best = e; }
             }
@@ -164,8 +186,17 @@ namespace Fenda
             else way = (Vector3.Cross(Vector3.up, flat) * s_strafe + (distance < near * 0.7f && !knight ? -flat : Vector3.zero)).normalized;
             if (Fx.PerigoEm(me.transform.position, out Vector3 away)) { way = away; if (Time.time > s_dash) { s_dash = Time.time + 1.4f; cmd.Dash = true; } }
             if (e.Kind == Bicho.Guindaste && Random.value < Time.deltaTime * 1.1f) cmd.Jump = true;
+            // Movimento novo: desliza de vez em quando e, perto do inimigo, pula para despencar em cima.
+            if (Time.time > s_slide)
+            {
+                if (me.Move.Grounded && distance < 4f && !e.Bomba && Random.value < 0.35f) { cmd.Jump = true; s_slide = Time.time + 0.28f; s_slam = true; }
+                else if (s_slam) { cmd.Slide = true; s_slam = false; s_slide = Time.time + 2.5f; }
+                else { cmd.Slide = me.Move.Grounded; s_slide = Time.time + Random.Range(2f, 5f); }
+            }
             Move(me, way, ref cmd);
         }
+
+        static bool s_slam;
 
         static void Walk(Jogador me, Vector3 to, ref Comando cmd)
         {
@@ -184,6 +215,7 @@ namespace Fenda
             cmd.Move = Vector2.ClampMagnitude(new Vector2(local.x, local.z), 1f);
             if (way.sqrMagnitude < 0.1f) return;
             if ((me.transform.position - s_last).magnitude > 0.6f) { s_last = me.transform.position; s_stuck = Time.time; }
+            if (Time.time - s_stuck > 20f) { s_stuck = Time.time; Debug.Log($"[PRESO] em {me.transform.position}, meta {s_goal}, caminho {s_path?.status}"); me.DestravarRpc(); }
             if (Time.time - s_stuck > 0.9f && Time.time > s_jump) { cmd.Jump = true; s_jump = Time.time + 0.6f; s_strafe = -s_strafe; }
         }
 

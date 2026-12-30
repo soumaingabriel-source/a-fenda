@@ -34,8 +34,17 @@ namespace Fenda
             s_label ??= new GUIStyle(GUI.skin.label) { wordWrap = true, padding = new RectOffset(), margin = new RectOffset(), richText = false };
             s_label.fontSize = Mathf.Max(8, Mathf.RoundToInt(size * S));
             s_label.alignment = anchor;
-            s_label.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
-            if (shadow)
+            Font fat = bold && size >= 26f && text[0] != '▼' ? Gorda : null;
+            s_label.font = fat;
+            s_label.fontStyle = bold && fat == null ? FontStyle.Bold : FontStyle.Normal;
+            if (shadow && fat != null)
+            {
+                // Contorno preto em volta, como letreiro de gibi.
+                float o = Mathf.Clamp(size * 0.055f, 1.5f, 5f);
+                s_label.normal.textColor = s_label.hover.textColor = new Color(0f, 0f, 0f, color.a * color.a);
+                for (int i = 0; i < 8; i++) GUI.Label(Px(new Rect(r.x + Mathf.Cos(i * 0.7854f) * o, r.y + Mathf.Sin(i * 0.7854f) * o + (i == 2 ? o : 0f), r.width, r.height)), text, s_label);
+            }
+            else if (shadow)
             {
                 s_label.normal.textColor = s_label.hover.textColor = new Color(0f, 0f, 0f, color.a * 0.75f);
                 GUI.Label(Px(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height)), text, s_label);
@@ -52,7 +61,8 @@ namespace Fenda
         {
             bool old = GUI.enabled;
             GUI.enabled = old && enabled;
-            bool over = Hover(r);
+            bool focus = Foco(r), over = Hover(r) && !Entrada.NoControle || focus;
+            if (focus) Borda(r);
             Color back = strong ? (over ? new Color(1f, 0.76f, 0.36f) : Accent) : selected ? new Color(Accent.r, Accent.g, Accent.b, 0.22f) : new Color(1f, 1f, 1f, over ? 0.13f : 0.06f);
             if (!enabled) back = new Color(1f, 1f, 1f, 0.03f);
             Fill(r, back, 5f);
@@ -60,7 +70,7 @@ namespace Fenda
             Color ink = !enabled ? new Color(1f, 1f, 1f, 0.3f) : strong ? new Color(0.08f, 0.07f, 0.05f) : Color.white;
             float pad = Mathf.Min(16f, r.width * 0.08f);
             Text(new Rect(r.x + pad, r.y, r.width - pad * 2f, r.height), text, size, ink, anchor, strong);
-            bool clicked = GUI.Button(Px(r), GUIContent.none, GUIStyle.none);
+            bool clicked = GUI.Button(Px(r), GUIContent.none, GUIStyle.none) || Apertou(focus);
             GUI.enabled = old;
             if (clicked) Sfx.Flat(ProceduralAudio.Click(), 0.5f);
             return clicked;
@@ -85,7 +95,11 @@ namespace Fenda
 
         public static float Slider(Rect r, string label, float value, float min, float max, string shown, string hint = null)
         {
+            bool focus = Foco(r, true);
+            if (focus) Borda(r);
+            if (focus) Fill(r, new Color(0.055f, 0.065f, 0.075f), 5f);
             RowBack(r, label, hint);
+            if (focus && s_adjust != 0 && Event.current.type == EventType.Repaint) { value = Mathf.Clamp(value + s_adjust * (max - min) * 0.05f, min, max); s_adjust = 0; GUI.changed = true; }
             var bar = new Rect(r.x + r.width * 0.55f, r.y + r.height * 0.5f - 14f, r.width * 0.33f, 28f);
             int id = GUIUtility.GetControlID(FocusType.Passive);
             Event e = Event.current;
@@ -104,11 +118,13 @@ namespace Fenda
 
         public static bool Toggle(Rect r, string label, bool value, string hint = null)
         {
+            bool focus = Foco(r);
+            if (focus) { Borda(r); Fill(r, new Color(0.055f, 0.065f, 0.075f), 5f); }
             RowBack(r, label, hint);
             var box = new Rect(r.xMax - 82f, r.y + r.height * 0.5f - 15f, 60f, 30f);
             Fill(box, value ? Accent : new Color(1f, 1f, 1f, 0.16f), 15f);
             Fill(new Rect(value ? box.xMax - 26f : box.x + 4f, box.y + 4f, 22f, 22f), Color.white, 11f);
-            if (!GUI.Button(Px(r), GUIContent.none, GUIStyle.none)) return value;
+            if (!(GUI.Button(Px(r), GUIContent.none, GUIStyle.none) || Apertou(focus))) return value;
             Sfx.Flat(ProceduralAudio.Click(), 0.5f);
             return !value;
         }

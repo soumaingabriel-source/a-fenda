@@ -32,6 +32,23 @@ namespace Fenda
         static Light s_sun;
         static Color s_filter = Color.white;
         static float s_exposure, s_nextEmber, s_nextFlame;
+        static float s_dark, s_darkGoal, s_sunPower, s_fogEnd;
+        static Color s_up, s_side, s_down, s_fog;
+
+        /// <summary>De 0 (normal) a 1 (apagão).</summary>
+        public static float Penumbra => s_dark;
+        public static void Apagar(bool dark) => s_darkGoal = dark ? 1f : 0f;
+
+        static void Escurecer()
+        {
+            if (s_dark == s_darkGoal || s_sun == null) return;
+            s_dark = Mathf.MoveTowards(s_dark, s_darkGoal, Time.deltaTime * 1.6f);
+            float light = 1f - s_dark * 0.93f;
+            s_sun.intensity = s_sunPower * light;
+            RenderSettings.ambientSkyColor = s_up * light; RenderSettings.ambientEquatorColor = s_side * light; RenderSettings.ambientGroundColor = s_down * light;
+            RenderSettings.fogColor = s_fog * light;
+            RenderSettings.fogEndDistance = Mathf.Lerp(s_fogEnd, 46f, s_dark);
+        }
         static int s_shown = -99;
 
         public static string Nome => Qual switch { 1 => "O CASTELO", 2 => "CIDADE DAS MÁQUINAS", _ => "A FENDA" };
@@ -121,13 +138,15 @@ namespace Fenda
                 RenderSettings.ambientSkyColor = up; RenderSettings.ambientEquatorColor = side; RenderSettings.ambientGroundColor = down;
                 RenderSettings.fogColor = fog; RenderSettings.fogStartDistance = from; RenderSettings.fogEndDistance = to;
                 s_filter = filter; s_exposure = exposure;
+                s_sunPower = power; s_up = up; s_side = side; s_down = down; s_fog = fog; s_fogEnd = to;
+                s_dark = s_darkGoal = 0f;
             }
             if (world == 1) Set(new Color(1f, 0.66f, 0.36f), 2.4f, new Vector3(38f, -52f, 0f), new Color(0.5f, 0.42f, 0.45f), new Color(0.42f, 0.32f, 0.28f), new Color(0.22f, 0.16f, 0.14f), new Color(0.5f, 0.27f, 0.17f), 30f, 170f, new Color(1f, 0.97f, 0.92f), 0.25f);
             else if (world == 2) Set(new Color(0.45f, 0.6f, 1f), 1.5f, new Vector3(46f, 40f, 0f), new Color(0.28f, 0.32f, 0.55f), new Color(0.36f, 0.24f, 0.44f), new Color(0.16f, 0.1f, 0.2f), new Color(0.13f, 0.08f, 0.24f), 25f, 150f, new Color(0.97f, 0.97f, 1f), 0.35f);
             else Set(new Color(0.85f, 0.75f, 1f), 2.6f, new Vector3(50f, 30f, 0f), new Color(0.62f, 0.52f, 0.85f), new Color(0.5f, 0.38f, 0.6f), new Color(0.15f, 0.1f, 0.22f), new Color(0.11f, 0.05f, 0.2f), 30f, 120f, Color.white, 0.25f);
         }
 
-        public static void AplicarClima(float hurt) => Config.Mood(s_filter, s_exposure, hurt);
+        public static void AplicarClima(float hurt) => Config.Mood(s_filter, s_exposure - s_dark * 0.75f, hurt);
 
         public static void Abrir(int mask) { for (int i = 0; i < Portas.Count; i++) Portas[i].Aberta = (mask & 1 << i) != 0; }
 
@@ -143,6 +162,7 @@ namespace Fenda
         public static void Tick(Vector3 eye)
         {
             if (s_root == null) return;
+            Escurecer();
             if (Qual > 0)
             {
                 int here = Salas.FindIndex(s => eye.z >= s.Z0 && eye.z < s.Z0 + s.Comprimento);

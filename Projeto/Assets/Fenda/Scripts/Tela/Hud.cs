@@ -36,6 +36,162 @@ namespace Fenda
             s_gainAt = Time.time;
         }
 
+        static int s_shards, s_hype = -1;
+        static float s_shardsAt = -9f, s_hypeAt = -9f, s_noteAt = -9f, s_tipAt = -99f;
+        static string s_note, s_noteSub;
+        static Color s_noteColor;
+        static int s_tip = -1;
+
+        /// <summary>Cacos que acabaram de entrar.</summary>
+        public static void Achou(int count)
+        {
+            s_shards = Time.time - s_shardsAt < 1.2f ? s_shards + count : count;
+            s_shardsAt = Time.time;
+        }
+
+        public static void Avisar(string title, string text, Color color) { s_note = title; s_noteSub = text; s_noteColor = color; s_noteAt = Time.time; }
+
+        static readonly int[] Marcas = { 5, 10, 15, 20, 30, 45 };
+        static readonly string[] Gritos = { "BOA!", "QUE ISSO!", "MASSACRE!", "SEM FREIO!", "MONSTRO!", "LENDA DA FENDA!" };
+
+        /// <summary>O locutor grita nas marcas do combo.</summary>
+        public static void Locutor(int combo)
+        {
+            int i = System.Array.IndexOf(Marcas, combo);
+            if (i < 0) return;
+            s_hype = i; s_hypeAt = Time.time;
+            Sfx.Flat(ProceduralAudio.Hype(i), 0.4f);
+        }
+
+        static void Hype()
+        {
+            float t = Time.time - s_hypeAt;
+            if (s_hype < 0 || t > 1.5f) return;
+            float pop = 1f + Mathf.Pow(Mathf.Clamp01(1f - t * 6f), 2f) * 1.2f, a = Mathf.Clamp01((1.5f - t) * 3f);
+            Color c = Color.Lerp(new Color(1f, 0.85f, 0.25f), new Color(1f, 0.2f, 0.25f), s_hype / 5f); c.a = a;
+            Matrix4x4 old = GUI.matrix;
+            var at = new Vector2(Ui.W * 0.76f, Ui.H * 0.4f);
+            GUIUtility.RotateAroundPivot(-7f, at * Ui.S);
+            Ui.Text(new Rect(at.x - 420f, at.y - 70f, 840f, 140f), Gritos[s_hype], (58f + s_hype * 6f) * pop, c, TextAnchor.MiddleCenter, true, true);
+            GUI.matrix = old;
+        }
+
+        static void Note()
+        {
+            float t = Time.time - s_noteAt;
+            if (t > 2.8f || s_note == null) return;
+            float a = Mathf.Clamp01(t * 6f) * Mathf.Clamp01((2.8f - t) * 3f), y = Ui.H * 0.34f;
+            Color c = s_noteColor; c.a = a;
+            Ui.Text(new Rect(0f, y, Ui.W, 44f), s_note, 34f, c, TextAnchor.MiddleCenter, true, true);
+            Ui.Text(new Rect(0f, y + 42f, Ui.W, 28f), s_noteSub, 20f, new Color(1f, 1f, 1f, a), TextAnchor.MiddleCenter, false, true);
+        }
+
+        /// <summary>Evento da sala e desafio valendo.</summary>
+        static void Room(Partida match)
+        {
+            if (match.Fase.Value != Fase.Luta) return;
+            float y = Inimigo.Todos.Exists(e => e.Grande) ? 96f : 30f, cx = Ui.W * 0.5f;
+            void Tag(string text, Color c)
+            {
+                float w = text.Length * (text == text.ToUpperInvariant() ? 13.5f : 10.4f) + 44f;
+                Ui.Fill(new Rect(cx - w * 0.5f, y, w, 34f), new Color(0.03f, 0.03f, 0.05f, 0.72f), 8f);
+                Ui.Fill(new Rect(cx - w * 0.5f, y, 5f, 34f), c, 2f);
+                Ui.Text(new Rect(cx - w * 0.5f, y, w, 34f), text, 19f, c, TextAnchor.MiddleCenter, true);
+                y += 40f;
+            }
+            if (match.Maldita.Value) Tag("SALA MALDITA", new Color(1f, 0.25f, 0.35f));
+            Evento now = match.Evento.Value;
+            if (now != Evento.Nenhum) Tag(Eventos.Nome[(int)now], Eventos.Cor[(int)now]);
+            int n = match.DesafioConta.Value;
+            if (match.Desafio.Value == Desafio.Nenhum) return;
+            string dare = match.DesafioFim.Value switch
+            {
+                1 => "Desafio cumprido!", 2 => "Desafio perdido",
+                _ => match.Desafio.Value switch
+                {
+                    Desafio.Rapido => $"Desafio: limpe a sala em {n} s", Desafio.SemDano => n == 1 ? "Desafio: nem mais uma pancada" : $"Desafio: levem menos de {n} pancadas",
+                    Desafio.Combo => $"Desafio: {n} abates seguidos", _ => n == 1 ? "Desafio: mais 1 abate no ponto fraco" : $"Desafio: {n} abates no ponto fraco"
+                }
+            };
+            Tag(dare, match.DesafioFim.Value == 1 ? Ui.Good : match.DesafioFim.Value == 2 ? Ui.Dim : new Color(1f, 0.8f, 0.35f));
+        }
+
+        /// <summary>Cacos na mão e relíquias que você carrega.</summary>
+        static void Bag(Jogador me)
+        {
+            float x = Ui.W - 296f, y = Ui.H - 148f, since = Time.time - s_shardsAt;
+            Color violet = new Color(0.8f, 0.55f, 1f);
+            Ui.Fill(new Rect(x, y, 260f, 38f), new Color(0.03f, 0.03f, 0.05f, 0.62f), 8f);
+            Matrix4x4 old = GUI.matrix;
+            GUIUtility.RotateAroundPivot(45f, new Vector2(x + 24f, y + 19f) * Ui.S);
+            Ui.Fill(new Rect(x + 17f, y + 12f, 14f, 14f), violet, 2f);
+            GUI.matrix = old;
+            Ui.Text(new Rect(x + 46f, y, 90f, 38f), "cacos", 17f, Ui.Dim);
+            Ui.Text(new Rect(x + 100f, y, 144f, 38f), me.Cacos.Value.ToString(), 26f * (1f + Mathf.Max(0f, 0.15f - since)), violet, TextAnchor.MiddleRight, true);
+            if (since < 1.4f) Ui.Text(new Rect(x - 110f, y, 100f, 38f), "+" + s_shards, 24f, new Color(violet.r, violet.g, violet.b, Mathf.Clamp01((1.4f - since) * 2f)), TextAnchor.MiddleRight, true, true);
+            float top = Ui.H - 176f;
+            Ficha f = me.Ficha;
+            for (Melhoria m = Melhoria.Brasa; m < Melhoria.Total; m++)
+            {
+                if (!f.Tem(m)) continue;
+                string name = Dados.NomeDaReliquia(m);
+                float w = name.Length * 8.4f + 26f;
+                Ui.Fill(new Rect(36f, top, w, 25f), new Color(0.03f, 0.03f, 0.05f, 0.55f), 5f);
+                Ui.Fill(new Rect(36f, top, 4f, 25f), Dados.CorDaReliquia, 2f);
+                Ui.Text(new Rect(50f, top, w, 25f), name, 15f, Color.white);
+                top -= 29f;
+            }
+        }
+
+        // ---------- dicas de primeira vez ----------
+
+        static string Dica(int i)
+        {
+            string slide = Entrada.Nome(Acao.Deslizar), use = Entrada.Nome(Acao.Usar);
+            return i switch
+            {
+                0 => $"{slide} desliza: os tiros altos passam por cima de você.",
+                1 => $"No ar, {slide} despenca em cima deles. De mais alto, dói mais.",
+                2 => "Esse aí explode. Estoure de longe, de preferência perto dos outros.",
+                3 => "Tem alguém protegendo os inimigos. Siga o fio de luz e derrube quem está na ponta.",
+                4 => "Inimigo com anel brilhante é um elite: mais difícil, mais cacos.",
+                5 => $"O altar oferece um pacto. Segure {use} perto dele se tiver coragem.",
+                _ => "Cumpra o desafio lá em cima para ganhar cacos."
+            };
+        }
+
+        static bool Vale(int i, Jogador me, Partida match) => i switch
+        {
+            0 => match.Fase.Value == Fase.Luta,
+            1 => match.Fase.Value == Fase.Luta && match.Sala.Value >= 1,
+            2 => Inimigo.Todos.Exists(e => e.Vivo && e.Bomba),
+            3 => Inimigo.Todos.Exists(e => e.Vivo && e.Suporte),
+            4 => Inimigo.Todos.Exists(e => e.Vivo && e.Elite != Elite.Nenhum),
+            5 => match.Altar.Value != Vector3.zero && match.Fase.Value == Fase.Caminho,
+            _ => match.Fase.Value == Fase.Luta && match.Desafio.Value != Desafio.Nenhum
+        };
+
+        static void Tips(Jogador me, Partida match)
+        {
+            float t = Time.time - s_tipAt;
+            if (t > 7.5f && match.Correndo && me.Vivo)
+                foreach (int i in new[] { 2, 3, 5, 4, 6, 0, 1 })
+                {
+                    if ((Config.Current.hints & 1 << i) != 0 || !Vale(i, me, match)) continue;
+                    s_tip = i; s_tipAt = Time.time; t = 0f;
+                    Config.Current.hints |= 1 << i;
+                    Config.Current.Save();
+                    break;
+                }
+            if (s_tip < 0 || t > 6.5f) return;
+            float a = Mathf.Clamp01(t * 4f) * Mathf.Clamp01((6.5f - t) * 2f), y = Ui.H * 0.695f;
+            string text = Dica(s_tip);
+            float w = text.Length * 10.6f + 60f, x = (Ui.W - w) * 0.5f;
+            Ui.Fill(new Rect(x - 3f, y - 3f, w + 6f, 50f), new Color(0f, 0f, 0f, a), 8f);
+            Ui.Fill(new Rect(x, y, w, 44f), new Color(1f, 0.92f, 0.55f, a), 6f);
+            Ui.Text(new Rect(x, y, w, 44f), text, 21f, new Color(0.05f, 0.04f, 0.08f, a), TextAnchor.MiddleCenter, true);
+        }
+
         static Camera Cam => Jogador.Local != null ? Jogador.Local.Cam : null;
 
         static bool Screen2(Vector3 world, out Vector2 at)
@@ -62,6 +218,7 @@ namespace Fenda
             if (me.Classe != Classe.Nenhuma) { if (me.Vivo) Crosshair(me); Bottom(me); }
             Top(match);
             if (match.Correndo) Score(me, match);
+            if (match.Correndo && me.Classe != Classe.Nenhuma) { Room(match); Bag(me); Hype(); Note(); Tips(me, match); }
             Banner(match);
             Prompts(me, match);
             if (phase == Fase.Roleta) Wheel(match);
@@ -168,7 +325,7 @@ namespace Fenda
             Ui.Fill(box, new Color(0.03f, 0.03f, 0.05f, 0.7f), 10f);
             float ready = 1f - Mathf.Clamp01(left / Mathf.Max(0.1f, gun.HabilidadeTotal));
             Ui.Fill(new Rect(box.x, box.yMax - box.height * ready, box.width, box.height * ready), new Color(me.Cor.r, me.Cor.g, me.Cor.b, left <= 0f ? 0.85f : 0.3f), 10f);
-            Ui.Text(box, left > 0f ? Mathf.CeilToInt(left).ToString() : "Q", 36f, Color.white, TextAnchor.MiddleCenter, true, true);
+            Ui.Text(box, left > 0f ? Mathf.CeilToInt(left).ToString() : Entrada.Nome(Acao.Habilidade), 36f, Color.white, TextAnchor.MiddleCenter, true, true);
             Ui.Text(new Rect(cx - 160f, box.yMax + 1f, 320f, 24f), Dados.Habilidade[(int)me.Classe], 17f, Ui.Dim, TextAnchor.MiddleCenter, false, true);
             if (f.Segunda >= 0)
             {
@@ -176,11 +333,11 @@ namespace Fenda
                 var second = new Rect(sx - 34f, y - 10f, 68f, 68f);
                 Ui.Fill(second, new Color(0.03f, 0.03f, 0.05f, 0.7f), 9f);
                 Ui.Fill(new Rect(second.x, second.yMax - second.height * full, second.width, second.height * full), new Color(0.25f, 0.75f, 0.85f, wait <= 0f ? 0.85f : 0.3f), 9f);
-                Ui.Text(second, wait > 0f ? Mathf.CeilToInt(wait).ToString() : "F", 31f, Color.white, TextAnchor.MiddleCenter, true, true);
+                Ui.Text(second, wait > 0f ? Mathf.CeilToInt(wait).ToString() : Entrada.Nome(Acao.Segunda), 31f, Color.white, TextAnchor.MiddleCenter, true, true);
                 Ui.Text(new Rect(sx - 80f, second.yMax + 1f, 160f, 24f), Dados.Segunda[(int)me.Classe, f.Segunda], 16f, Ui.Dim, TextAnchor.MiddleCenter, false, true);
             }
             for (int i = 0; i < f.Dashes; i++) Ui.Bar(new Rect(cx + 56f, box.yMax - 14f - i * 14f, 66f, 9f), Mathf.Clamp01(me.Move.DashCharge - i), new Color(0.6f, 0.9f, 1f));
-            Ui.Text(new Rect(cx + 56f, box.y + 4f, 90f, 22f), "Shift", 16f, Ui.Dim, TextAnchor.MiddleLeft, false, true);
+            Ui.Text(new Rect(cx + 56f, box.y + 4f, 90f, 22f), Entrada.Nome(Acao.Esquivar), 16f, Ui.Dim, TextAnchor.MiddleLeft, false, true);
             // Munição.
             string ammo = gun.Municao;
             Ui.Fill(new Rect(w - 296f, y, 260f, 74f), new Color(0.03f, 0.03f, 0.05f, 0.62f), 8f);
@@ -211,7 +368,7 @@ namespace Fenda
                 Ui.Text(new Rect(at.x - 120f, at.y - 26f, 240f, 24f), p.Nome, 18f, p.Cor, TextAnchor.MiddleCenter, true, true);
                 if (s == Estado.Caido)
                 {
-                    Ui.Text(new Rect(at.x - 120f, at.y - 52f, 240f, 26f), "CAIU! Segure E perto", 20f, Ui.Bad, TextAnchor.MiddleCenter, true, true);
+                    Ui.Text(new Rect(at.x - 120f, at.y - 52f, 240f, 26f), $"CAIU! Segure {Entrada.Nome(Acao.Usar)} perto", 20f, Ui.Bad, TextAnchor.MiddleCenter, true, true);
                     if (p.Levantando.Value > 0f) Ui.Bar(new Rect(at.x - 60f, at.y, 120f, 9f), p.Levantando.Value, Ui.Good);
                 }
             }
@@ -221,9 +378,18 @@ namespace Fenda
         {
             foreach (Inimigo e in Inimigo.Todos)
             {
-                if (e.Chefe) { Boss(e); continue; }
-                if (!e.Vivo || Time.time - e.UltimoGolpe > 3f || !Screen2(e.Topo, out Vector2 at)) continue;
+                if (e.Grande) { Boss(e); continue; }
+                bool elite = e.Elite != Elite.Nenhum && Cam != null && Vector3.Distance(Cam.transform.position, e.transform.position) < 26f;
+                if (!e.Vivo || !elite && Time.time - e.UltimoGolpe > 3f || !Screen2(e.Topo, out Vector2 at)) continue;
                 float hp = e.Hp.Value / Mathf.Max(1f, e.MaxHp);
+                if (elite)
+                {
+                    if (Physics.Linecast(Cam.transform.position, e.Topo, Camadas.Solido)) continue;
+                    Color c = Elites.Cor[(int)e.Elite];
+                    Ui.Text(new Rect(at.x - 160f, at.y - 30f, 320f, 24f), e.NomeInteiro, 17f, c, TextAnchor.MiddleCenter, true, true);
+                    Ui.Bar(new Rect(at.x - 46f, at.y - 4f, 92f, 9f), hp, c);
+                    continue;
+                }
                 Ui.Bar(new Rect(at.x - 32f, at.y - 4f, 64f, 7f), hp, new Color(1f, 0.3f, 0.2f));
             }
         }
@@ -248,7 +414,7 @@ namespace Fenda
             {
                 Ui.Fill(new Rect(x, 30f, 294f, phase == Fase.Luta ? 74f : 40f), new Color(0.03f, 0.03f, 0.05f, 0.55f), 6f);
                 string room = match.Sala.Value < 0 ? "entrada" : match.Sala.Value >= Mundo.SalasPorMundo ? "chefe" : $"sala {match.Sala.Value + 1} de {Mundo.SalasPorMundo}";
-                Ui.Text(new Rect(x + 14f, 32f, 266f, 36f), $"Mundo {Mathf.Max(1, Mundo.Qual)}  ·  {room}", 19f, Ui.Dim, TextAnchor.MiddleRight);
+                Ui.Text(new Rect(x + 14f, 32f, 266f, 36f), (match.Fundo.Value > 0 ? $"Fundo {match.Fundo.Value}  ·  " : "") + $"Mundo {Mathf.Max(1, Mundo.Qual)}  ·  {room}", match.Fundo.Value > 0 ? 16f : 19f, match.Perigo.Value > 0 ? Perigos.Cor[match.Perigo.Value] : Ui.Dim, TextAnchor.MiddleRight);
                 if (phase == Fase.Luta) Ui.Text(new Rect(x - 86f, 64f, 366f, 36f), $"Inimigos: {match.Restantes.Value}" + (match.Ondas.Value > 0 ? $"   onda {match.Onda.Value}/{match.Ondas.Value}" : ""), 21f, Color.white, TextAnchor.MiddleRight, true);
             }
         }
@@ -273,14 +439,20 @@ namespace Fenda
                 bool solo = Jogador.Todos.Count == 1;
                 Line("VOCÊ CAIU", Ui.Bad, 44f);
                 y += 10f;
-                if (solo) Line(me.Chances.Value > 0 ? "Segure E para se levantar (só dá uma vez)" : "Sem mais chances", Color.white);
+                if (solo) Line(me.Chances.Value > 0 ? $"Segure {Entrada.Nome(Acao.Usar)} para se levantar (só dá uma vez)" : "Sem mais chances", Color.white);
                 else Line($"Um amigo pode te levantar  ·  {Mathf.CeilToInt(me.Sangrando.Value)} s", Color.white);
                 if (me.Levantando.Value > 0f) Ui.Bar(new Rect(cx - 150f, y, 300f, 14f), me.Levantando.Value, Ui.Good);
                 return;
             }
             if (s == Estado.Morto) { Line("Você morreu. Volta na próxima sala com metade da vida.", Ui.Bad); return; }
             Jogador fallen = Jogador.Todos.Find(p => p != me && p.EstadoNet.Value == Estado.Caido && Vector3.Distance(p.transform.position, me.transform.position) < 2.8f);
-            if (fallen != null) { Line($"Segure E para levantar {fallen.Nome}", Ui.Good); Ui.Bar(new Rect(cx - 150f, y, 300f, 14f), fallen.Levantando.Value, Ui.Good); return; }
+            if (fallen != null) { Line($"Segure {Entrada.Nome(Acao.Usar)} para levantar {fallen.Nome}", Ui.Good); Ui.Bar(new Rect(cx - 150f, y, 300f, 14f), fallen.Levantando.Value, Ui.Good); return; }
+            if (match.Altar.Value != Vector3.zero && match.Fase.Value == Fase.Caminho && Vector3.Distance(match.Altar.Value, me.transform.position) < 3.2f)
+            {
+                Line($"Segure {Entrada.Nome(Acao.Usar)}: a próxima sala fica pior e paga uma relíquia", new Color(1f, 0.35f, 0.45f), 24f);
+                Ui.Bar(new Rect(cx - 150f, y, 300f, 14f), match.AltarCarga.Value, new Color(1f, 0.2f, 0.3f));
+                return;
+            }
             if (match.Fase.Value == Fase.Caminho && match.Sala.Value >= 0 && match.Sala.Value < Mundo.Salas.Count)
             {
                 Sala room = Mundo.Salas[match.Sala.Value];
@@ -294,7 +466,7 @@ namespace Fenda
             if (gun && !s_hadGun) s_newGun = Time.time;
             s_hadGun = gun;
             if (gun && Time.time - s_newGun < 9f && match.Correndo) Line(Dados.DicaDe(me.Classe, me.Ficha.Path), Color.white, 22f);
-            if (match.Fase.Value == Fase.Conversa) { Line("A Fenda vai abrir...", new Color(0.8f, 0.6f, 1f), 30f); Line(Dados.Dica[Mathf.Min(3, (int)me.Classe)], Color.white, 22f); }
+            if (match.Fase.Value == Fase.Conversa) { Line("A Fenda vai abrir...", new Color(0.8f, 0.6f, 1f), 30f); if (me.Classe != Classe.Nenhuma) Line(Dados.DicaDe(me.Classe, -1), Color.white, 22f); }
         }
 
         static void Bubbles(Jogador me)

@@ -31,7 +31,7 @@ namespace Fenda
             if (clip == null) return;
             if (s_flat == null) s_flat = New("SomDaTela");
             s_flat.pitch = pitch;
-            s_flat.PlayOneShot(clip, volume);
+            s_flat.PlayOneShot(clip, volume * Config.Current.effects);
         }
 
         public static void At(Vector3 position, AudioClip clip, float volume, float maxDistance = 45f, float pitch = 0f)
@@ -57,7 +57,7 @@ namespace Fenda
             free.maxDistance = maxDistance;
             free.pitch = pitch > 0f ? pitch : Random.Range(0.94f, 1.06f);
             free.clip = clip;
-            free.volume = volume;
+            free.volume = volume * Config.Current.effects;
             free.Play();
         }
 

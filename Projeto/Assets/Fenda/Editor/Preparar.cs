@@ -60,6 +60,8 @@ namespace Fenda.EditorTools
             Transparent(Asset("fx_alfa", "Universal Render Pipeline/Unlit"), false, null);
             Transparent(Asset("fx_particula", "Universal Render Pipeline/Particles/Unlit"), true, dot);
             Transparent(Asset("fx_fumaca", "Universal Render Pipeline/Particles/Unlit"), false, dot);
+            Comic();
+            Icon();
             Asset("base_liso_particula", "Universal Render Pipeline/Particles/Simple Lit");
             void Sky(string name, Color top, Color middle, Color low, Color band, float stars, float clouds)
             {
@@ -70,6 +72,72 @@ namespace Fenda.EditorTools
             Sky("ceu_castelo", new Color(0.3f, 0.26f, 0.5f), new Color(1f, 0.52f, 0.24f), new Color(0.42f, 0.22f, 0.16f), new Color(1f, 0.62f, 0.25f), 0.1f, 0.75f);
             Sky("ceu_cidade", new Color(0.05f, 0.04f, 0.2f), new Color(0.42f, 0.14f, 0.55f), new Color(0.08f, 0.04f, 0.16f), new Color(1f, 0.25f, 0.6f), 0.9f, 0.5f);
             Sky("ceu_fenda", new Color(0.07f, 0.03f, 0.2f), new Color(0.32f, 0.12f, 0.5f), new Color(0.05f, 0.02f, 0.12f), new Color(0.45f, 0.3f, 1f), 1f, 0.8f);
+        }
+
+        /// <summary>Liga o passe de quadrinhos no desenhista da URP. O jogo liga e desliga pelas opções.</summary>
+        static void Comic()
+        {
+            Material ink = Asset("tela_quadrinho", "Fenda/Quadrinho");
+            const string path = "Assets/Settings/PC_Renderer.asset";
+            var data = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.UniversalRendererData>(path);
+            var pass = data.rendererFeatures.Find(f => f is UnityEngine.Rendering.Universal.FullScreenPassRendererFeature) as UnityEngine.Rendering.Universal.FullScreenPassRendererFeature;
+            bool made = pass == null;
+            if (made) pass = ScriptableObject.CreateInstance<UnityEngine.Rendering.Universal.FullScreenPassRendererFeature>();
+            pass.name = "Quadrinho";
+            pass.injectionPoint = UnityEngine.Rendering.Universal.FullScreenPassRendererFeature.InjectionPoint.BeforeRenderingTransparents;
+            pass.fetchColorBuffer = true;
+            pass.requirements = UnityEngine.Rendering.Universal.ScriptableRenderPassInput.Depth;
+            pass.passMaterial = ink;
+            if (made)
+            {
+                AssetDatabase.AddObjectToAsset(pass, data);
+                AssetDatabase.TryGetGUIDAndLocalFileIdentifier(pass, out string _, out long id);
+                var s = new SerializedObject(data);
+                SerializedProperty list = s.FindProperty("m_RendererFeatures"), map = s.FindProperty("m_RendererFeatureMap");
+                int at = list.arraySize;
+                list.InsertArrayElementAtIndex(at); list.GetArrayElementAtIndex(at).objectReferenceValue = pass;
+                map.InsertArrayElementAtIndex(at); map.GetArrayElementAtIndex(at).longValue = id;
+                s.ApplyModifiedPropertiesWithoutUndo();
+            }
+            EditorUtility.SetDirty(pass); EditorUtility.SetDirty(data);
+        }
+
+        /// <summary>Ícone do jogo: a Fenda no meio, castelo de um lado e cidade do outro.</summary>
+        static void Icon()
+        {
+            const string path = "Assets/Fenda/Texturas/icone.png";
+            if (!File.Exists(path))
+            {
+                const int n = 256;
+                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        float u = (x + 0.5f) / n * 2f - 1f, v = (y + 0.5f) / n * 2f - 1f;
+                        float corner = new Vector2(Mathf.Max(0f, Mathf.Abs(u) - 0.72f), Mathf.Max(0f, Mathf.Abs(v) - 0.72f)).magnitude;
+                        float crack = (Mathf.PingPong(v * 2.6f + 0.35f, 1f) - 0.5f) * 0.3f + (Mathf.PingPong(v * 6.1f, 1f) - 0.5f) * 0.12f, off = Mathf.Abs(u - crack), wide = 0.17f * Mathf.Clamp01(1.05f - Mathf.Abs(v));
+                        bool left = u < crack;
+                        Color c = left ? Color.Lerp(new Color(0.55f, 0.2f, 0.08f), new Color(1f, 0.62f, 0.22f), v * 0.5f + 0.5f) : Color.Lerp(new Color(0.05f, 0.12f, 0.35f), new Color(0.15f, 0.7f, 0.95f), v * 0.5f + 0.5f);
+                        // Silhuetas: ameias de um lado, prédios do outro.
+                        float roof = left ? -0.18f + (Mathf.Repeat(u * 5f, 1f) < 0.5f ? 0.16f : 0f) + (u < -0.55f && u > -0.85f ? 0.42f : 0f) : -0.3f + Mathf.Floor(Mathf.PerlinNoise(Mathf.Floor(u * 7f) * 0.73f, 4f) * 5f) * 0.17f;
+                        if (v < roof) c = left ? new Color(0.16f, 0.06f, 0.06f) : new Color(0.03f, 0.04f, 0.13f);
+                        c = Color.Lerp(c, new Color(0.65f, 0.3f, 1f), Mathf.Clamp01(1f - (off - wide) * 5f) * 0.75f);
+                        if (off < wide) c = Color.Lerp(new Color(0.75f, 0.5f, 1f), Color.white, 1f - off / Mathf.Max(0.001f, wide));
+                        if (off > wide && off < wide + 0.035f) c = new Color(0.04f, 0.02f, 0.08f);
+                        c.a = Mathf.Clamp01((0.24f - corner) * 60f);
+                        if (corner > 0.18f) c = new Color(0.04f, 0.02f, 0.08f, c.a);
+                        tex.SetPixel(x, y, c);
+                    }
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                UnityEngine.Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(path);
+                var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+                importer.alphaIsTransparency = true; importer.mipmapEnabled = false; importer.textureCompression = TextureImporterCompression.Uncompressed; importer.npotScale = TextureImporterNPOTScale.None;
+                importer.SaveAndReimport();
+            }
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            var target = UnityEditor.Build.NamedBuildTarget.Unknown;
+            PlayerSettings.SetIcons(target, new[] { icon }, IconKind.Any);
         }
 
         static Texture2D Dot()
@@ -166,7 +234,7 @@ namespace Fenda.EditorTools
             config.EnableSceneManagement = false;
             config.ConnectionApproval = true;
             config.TickRate = 30;
-            config.ProtocolVersion = 2; // aumente quando a rede mudar: versões diferentes não se conectam
+            config.ProtocolVersion = 3; // aumente quando a rede mudar: versões diferentes não se conectam
             config.PlayerPrefab = null;
             config.ForceSamePrefabs = true;
             config.Prefabs ??= new NetworkPrefabs();
@@ -190,7 +258,7 @@ namespace Fenda.EditorTools
         // ---------- build ----------
 
         [MenuItem("Fenda/Gerar build")]
-        public static void Build() => Build(Path.GetFullPath(Path.Combine(Application.dataPath, "../../Jogo/A Fenda.exe")), false);
+        public static void Build() => Build(Path.GetFullPath(Path.Combine(Application.dataPath, "../../Jogo/A Fenda Experimental.exe")), false);
 
         /// <summary>Linha de comando: -saida CAMINHO.</summary>
         public static void BuildTeste()

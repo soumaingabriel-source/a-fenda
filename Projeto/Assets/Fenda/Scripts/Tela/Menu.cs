@@ -7,7 +7,7 @@ namespace Fenda
     /// <summary>Menu inicial, sala de espera, pausa, opções, recompensa, votação, tela final e debug.</summary>
     public sealed class Menu : MonoBehaviour
     {
-        enum Tela { Nada, Entrar, Opcoes, Creditos, Debug, Ranking }
+        enum Tela { Nada, Entrar, Opcoes, Creditos, Debug, Ranking, Conquistas }
 
         static Menu s_me;
         static bool s_pause;
@@ -32,7 +32,7 @@ namespace Fenda
                 if (!InGame) return true;
                 if (s_pause || s_screen != Tela.Nada) return true;
                 Fase phase = Match.Fase.Value;
-                return phase == Fase.Fim || phase == Fase.Votacao || phase == Fase.Recompensa && Jogador.Local.Escolhendo.Value;
+                return phase == Fase.Fim || phase == Fase.Votacao || phase is Fase.Recompensa or Fase.Loja && Jogador.Local.Escolhendo.Value;
             }
         }
 
@@ -44,6 +44,7 @@ namespace Fenda
             Recapture();
         }
 
+        public static string TelaAberta => s_screen.ToString();
         public static void Recapture() => Entrada.Lock(!Blocks);
 
         void Awake()
@@ -75,6 +76,7 @@ namespace Fenda
             s_window = true;
             ProceduralAudio.Aquecer();
             TesteTeclado.Comecar();
+            TesteControle.Comecar();
             if (Config.Argument("-telas") != null) StartCoroutine(Fotografar(Config.Argument("-telas")));
             Testes.Comecar(this);
         }
@@ -84,13 +86,15 @@ namespace Fenda
         System.Collections.IEnumerator Fotografar(string folder)
         {
             System.IO.Directory.CreateDirectory(folder);
-            foreach (Tela screen in new[] { Tela.Nada, Tela.Entrar, Tela.Opcoes, Tela.Creditos, Tela.Ranking })
-            {
-                s_screen = screen;
-                yield return new WaitForSeconds(1.5f);
-                ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(folder, $"tela_{(int)screen}.png"));
-                yield return new WaitForSeconds(0.4f);
-            }
+            foreach (Tela screen in new[] { Tela.Nada, Tela.Entrar, Tela.Opcoes, Tela.Creditos, Tela.Ranking, Tela.Conquistas })
+                for (int tab = 0; tab < (screen == Tela.Opcoes ? Abas.Length : 1); tab++)
+                {
+                    s_screen = screen;
+                    s_options = tab;
+                    yield return new WaitForSeconds(1.2f);
+                    ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(folder, $"tela_{(int)screen}_{tab}.png"));
+                    yield return new WaitForSeconds(0.4f);
+                }
             Application.Quit();
         }
 
@@ -112,10 +116,20 @@ namespace Fenda
             Testes.Tick();
             if (Sessao.Atual != null && Sessao.Atual.IsRunning && !InGame) _connecting += Time.unscaledDeltaTime; else _connecting = 0f;
 
+            Entrada.Tick();
             Keyboard keys = Keyboard.current;
-            if (keys == null || Piloto.On) return;
+            if (Piloto.On) return;
+            if (s_binding >= 0) { Escutar(keys); return; }
+            if (Gamepad.current != null) Controle(Gamepad.current);
+            if (keys == null) return;
             if (InGame)
             {
+                if (Match.Fase.Value == Fase.Lobby && keys.gKey.wasPressedThisFrame && !Blocks) TrocarPerigo();
+                if (Match.Fase.Value == Fase.Loja && !s_pause && s_screen == Tela.Nada)
+                {
+                    if (keys.rKey.wasPressedThisFrame) Comprar(4);
+                    else if (keys.eKey.wasPressedThisFrame || keys.enterKey.wasPressedThisFrame) Comprar(5);
+                }
                 if (keys.escapeKey.wasPressedThisFrame)
                 {
                     if (s_screen != Tela.Nada) s_screen = Tela.Nada; else s_pause = !s_pause;
@@ -132,6 +146,70 @@ namespace Fenda
 
         void OnApplicationFocus(bool focus) { if (focus && InGame) Recapture(); }
 
+        /// <summary>O host troca a dificuldade na sala de espera.</summary>
+        static void TrocarPerigo()
+        {
+            if (!Match.IsServer || Match.Fase.Value != Fase.Lobby) return;
+            Match.Perigo.Value = (byte)((Match.Perigo.Value + 1) % 3);
+            Config.Current.danger = Match.Perigo.Value;
+            Config.Current.Save();
+            Sfx.Flat(ProceduralAudio.Hype(Match.Perigo.Value * 2), 0.3f);
+        }
+
+        static void Comprar(int slot)
+        {
+            if (Match.Fase.Value != Fase.Loja || !Jogador.Local.Escolhendo.Value || Match.LojaPrecos == null) return;
+            if (slot < 5)
+            {
+                bool can = Jogador.Local.Cacos.Value >= Match.LojaPrecos[slot] && (slot > 2 || Match.LojaCartas[slot] != 255) && (slot != 3 || Jogador.Local.Hp.Value < Jogador.Local.Ficha.MaxHp);
+                Sfx.Flat(can ? ProceduralAudio.Buy() : ProceduralAudio.Locked(), 0.5f);
+                if (!can) return;
+            }
+            else Sfx.Flat(ProceduralAudio.Click(), 0.5f);
+            Jogador.Local.ComprarRpc(slot);
+        }
+
+        static float s_navAt;
+        static Vector2 s_navWay;
+
+        /// <summary>Menus pelo controle: direcional anda, A confirma, B volta, Start pausa.</summary>
+        void Controle(Gamepad pad)
+        {
+            if (InGame && pad.startButton.wasPressedThisFrame) { if (s_screen != Tela.Nada) s_screen = Tela.Nada; else s_pause = !s_pause; Recapture(); return; }
+            if (!Blocks)
+            {
+                if (Match.Fase.Value != Fase.Lobby) return;
+                if (pad.buttonNorth.wasPressedThisFrame) Jogador.Local.Pronto.Value = !Jogador.Local.Pronto.Value;
+                if (pad.dpad.right.wasPressedThisFrame) TrocarPerigo();
+                return;
+            }
+            if (pad.buttonEast.wasPressedThisFrame)
+            {
+                if (s_screen != Tela.Nada) { s_screen = Tela.Nada; if (_dirty) Config.Current.Save(); _dirty = false; if (InGame) Recapture(); }
+                else if (InGame && s_pause) { s_pause = false; Recapture(); }
+                return;
+            }
+            Vector2 stick = pad.leftStick.ReadValue() + pad.dpad.ReadValue(), way = stick.magnitude < 0.55f ? Vector2.zero : Mathf.Abs(stick.x) > Mathf.Abs(stick.y) ? new Vector2(Mathf.Sign(stick.x), 0f) : new Vector2(0f, Mathf.Sign(stick.y));
+            if (way != Vector2.zero && (way != s_navWay || Time.unscaledTime > s_navAt)) { s_navAt = Time.unscaledTime + (way != s_navWay ? 0.38f : 0.11f); Ui.Andar(way); }
+            s_navWay = way;
+            if (pad.buttonSouth.wasPressedThisFrame) Ui.Apertar();
+        }
+
+        /// <summary>Esperando a nova tecla de uma ação.</summary>
+        static void Escutar(Keyboard keys)
+        {
+            if (Gamepad.current != null && Gamepad.current.buttonEast.wasPressedThisFrame) { s_binding = -1; return; }
+            if (keys == null || !keys.anyKey.wasPressedThisFrame) return;
+            foreach (UnityEngine.InputSystem.Controls.KeyControl k in keys.allKeys)
+            {
+                if (k == null || !k.wasPressedThisFrame) continue;
+                if (k.keyCode is not (Key.Escape or Key.F1 or Key.Digit1 or Key.Digit2 or Key.Digit3 or Key.Digit4)) Entrada.Trocar((Acao)s_binding, k.keyCode);
+                s_binding = -1;
+                return;
+            }
+        }
+        static int s_binding = -1, s_options;
+
         void Ambience()
         {
             int world = Mathf.Max(0, Mundo.Qual);
@@ -143,25 +221,32 @@ namespace Fenda
                 _ambience.clip = ProceduralAudio.Ambience(world);
                 _ambience.Play();
             }
-            _ambience.volume = Mathf.MoveTowards(_ambience.volume, 0.3f, Time.unscaledDeltaTime * 0.2f);
+            _ambience.volume = Mathf.MoveTowards(_ambience.volume, 0.3f * Config.Current.effects, Time.unscaledDeltaTime * 0.3f);
         }
 
         void Music()
         {
-            bool fight = InGame && Match.Fase.Value == Fase.Luta && Mundo.Qual > 0;
-            if (fight && (!_music.isPlaying || _music.volume < 0.01f))
+            // 0 silêncio, 1 castelo, 2 cidade, 3 menu, 4 chefe.
+            int want = !InGame || Match.Fase.Value is Fase.Lobby or Fase.Loja ? 3 : Match.Fase.Value != Fase.Luta || Mundo.Qual < 1 ? 0 : Match.Sala.Value >= Mundo.SalasPorMundo || Inimigo.Todos.Exists(e => e.Grande) ? 4 : Mundo.Qual;
+            float full = want == 0 ? 0f : (want == 3 ? 0.27f : want == 4 ? 0.36f : 0.33f) * Config.Current.music;
+            if (want != _tune)
             {
-                AudioClip clip = ProceduralAudio.Music(Mundo.Qual);
-                if (_music.clip != clip || !_music.isPlaying) { _music.clip = clip; _music.Play(); }
+                _music.volume = Mathf.MoveTowards(_music.volume, 0f, Time.unscaledDeltaTime * 0.45f);
+                if (_music.volume > 0.005f && _music.isPlaying) return;
+                _tune = want;
+                if (want == 0) { _music.Stop(); return; }
+                _music.clip = want switch { 3 => ProceduralAudio.MusicMenu(), 4 => ProceduralAudio.MusicBoss(), _ => ProceduralAudio.Music(want) };
+                _music.Play();
             }
-            _music.volume = Mathf.MoveTowards(_music.volume, fight ? 0.26f : 0f, Time.unscaledDeltaTime * 0.25f);
-            if (!fight && _music.volume <= 0f && _music.isPlaying) _music.Stop();
+            _music.volume = Mathf.MoveTowards(_music.volume, full, Time.unscaledDeltaTime * (want == 3 ? 0.12f : 0.3f));
         }
+        int _tune;
 
         static void Choose(int card)
         {
             if (Match.Fase.Value == Fase.Recompensa && Jogador.Local.Escolhendo.Value) { if (Match.MinhaOferta == null || card >= Match.MinhaOferta.Length) return; Sfx.Flat(ProceduralAudio.Pick(), 0.6f); Jogador.Local.EscolherRpc(card); }
-            else if (Match.Fase.Value == Fase.Votacao && Match.Escolhida < 0 && card < 3) { Match.MeuVoto = card; Sfx.Flat(ProceduralAudio.Pick(), 0.5f); Jogador.Local.VotarRpc(card); }
+            else if (Match.Fase.Value == Fase.Loja) Comprar(card);
+            else if (Match.Fase.Value == Fase.Votacao && Match.Escolhida < 0 && card < (Match.Decidindo ? 2 : 3)) { Match.MeuVoto = card; Sfx.Flat(ProceduralAudio.Pick(), 0.5f); Jogador.Local.VotarRpc(card); }
         }
 
         // ---------- desenho ----------
@@ -169,17 +254,23 @@ namespace Fenda
         void OnGUI()
         {
             if (Testes.SemTela) return;
-            if (!InGame) { MainMenu(); return; }
+            Ui.NovoQuadro();
+            if (!InGame) { MainMenu(); Conquistas.Aviso(); return; }
             Hud.Draw();
             Fase phase = Match.Fase.Value;
             if (phase == Fase.Lobby) Lobby();
             if (phase == Fase.Recompensa && Jogador.Local.Escolhendo.Value && Match.MinhaOferta != null) Reward();
-            if (phase == Fase.Votacao && Match.Bencoes != null) Vote();
+            if (phase == Fase.Votacao && (Match.Bencoes != null || Match.Decidindo)) Vote();
+            if (phase == Fase.Loja && Match.LojaPrecos != null) Shop();
+            GUI.enabled = !s_pause && s_screen == Tela.Nada;
             if (phase == Fase.Fim) End();
+            GUI.enabled = true;
+            Conquistas.Aviso();
             if (Config.Current.showFps) Ui.Text(new Rect(Ui.W - 130f, Ui.H - 30f, 120f, 26f), $"{_fps:0} fps", 17f, Ui.Dim, TextAnchor.MiddleRight, false, true);
             if (s_screen == Tela.Opcoes) Options();
             else if (s_screen == Tela.Creditos) Credits();
             else if (s_screen == Tela.Ranking) Scores();
+            else if (s_screen == Tela.Conquistas) Trophies();
             else if (s_screen == Tela.Debug) Cheats();
             else if (s_pause) Pause();
         }
@@ -206,6 +297,7 @@ namespace Fenda
             if (s_screen == Tela.Opcoes) { Options(); return; }
             if (s_screen == Tela.Creditos) { Credits(); return; }
             if (s_screen == Tela.Ranking) { Scores(); return; }
+            if (s_screen == Tela.Conquistas) { Trophies(); return; }
             float y = 320f;
             Ui.Text(new Rect(122f, y, 200f, 50f), "Seu nome", 22f, Ui.Dim);
             string typed = Ui.Field(new Rect(260f, y, 320f, 50f), _name, 16);
@@ -223,12 +315,13 @@ namespace Fenda
             else
             {
                 if (Ui.Button(new Rect(122f, y, 458f, 66f), "Hospedar (ou jogar só)", true)) { SaveName(); net.Host(); }
-                if (Ui.Button(new Rect(122f, y + 78f, 458f, 60f), "Entrar por IP")) s_screen = Tela.Entrar;
-                if (Ui.Button(new Rect(122f, y + 150f, 458f, 60f), "Ranking")) s_screen = Tela.Ranking;
-                if (Ui.Button(new Rect(122f, y + 222f, 458f, 60f), "Opções")) s_screen = Tela.Opcoes;
-                if (Ui.Button(new Rect(122f, y + 294f, 458f, 60f), "Créditos")) s_screen = Tela.Creditos;
-                if (Ui.Button(new Rect(122f, y + 366f, 458f, 60f), "Sair")) Application.Quit();
-                y += 444f;
+                if (Ui.Button(new Rect(122f, y + 76f, 458f, 56f), "Entrar por IP")) s_screen = Tela.Entrar;
+                if (Ui.Button(new Rect(122f, y + 142f, 458f, 56f), "Ranking")) s_screen = Tela.Ranking;
+                if (Ui.Button(new Rect(122f, y + 208f, 458f, 56f), $"Conquistas   {Conquistas.Quantas}/{Conquistas.Todas.Length}")) s_screen = Tela.Conquistas;
+                if (Ui.Button(new Rect(122f, y + 274f, 458f, 56f), "Opções")) s_screen = Tela.Opcoes;
+                if (Ui.Button(new Rect(122f, y + 340f, 458f, 56f), "Créditos")) s_screen = Tela.Creditos;
+                if (Ui.Button(new Rect(122f, y + 406f, 458f, 56f), "Sair")) Application.Quit();
+                y += 482f;
             }
             if (!string.IsNullOrEmpty(message)) { Ui.Fill(new Rect(122f, y, 640f, 62f), new Color(0.35f, 0.06f, 0.05f, 0.85f), 6f); Ui.Text(new Rect(140f, y, 604f, 62f), message, 21f, Color.white); }
             Ui.Text(new Rect(122f, Ui.H - 50f, 500f, 30f), "versão " + Application.version, 17f, Ui.Dim);
@@ -263,11 +356,92 @@ namespace Fenda
                 Ui.Text(new Rect(x + 230f, y, 180f, 46f), p.Pronto.Value ? "PRONTO" : "esperando", 19f, p.Pronto.Value ? Ui.Good : Ui.Dim, TextAnchor.MiddleRight, p.Pronto.Value);
                 y += 52f;
             }
+            y += 12f;
+            int hard = Match.Perigo.Value;
+            Ui.Fill(new Rect(x, y, 430f, 84f), Ui.Panel, 8f);
+            Ui.Fill(new Rect(x, y, 6f, 84f), Perigos.Cor[hard], 3f);
+            Ui.Text(new Rect(x + 20f, y + 6f, 390f, 40f), Perigos.Nome[hard], 30f, Perigos.Cor[hard], TextAnchor.MiddleLeft, true);
+            if (Match.IsServer) Ui.Text(new Rect(x + 200f, y + 6f, 210f, 40f), (Entrada.NoControle ? "direcional →" : "G") + " troca", 18f, Ui.Dim, TextAnchor.MiddleRight);
+            Ui.Text(new Rect(x + 20f, y + 46f, 390f, 30f), Perigos.Texto[hard], 18f, Ui.Dim);
             Podio();
+            Training();
             bool mine = Jogador.Local.Pronto.Value;
-            Ui.Text(new Rect(0f, Ui.H - 170f, Ui.W, 50f), mine ? "Você está pronto. F para desmarcar." : "Aperte F quando estiver pronto", 34f, mine ? Ui.Good : Color.white, TextAnchor.MiddleCenter, true, true);
-            Ui.Text(new Rect(0f, Ui.H - 122f, Ui.W, 32f), "WASD andar   Espaço pular   Shift esquivar   Esc menu", 20f, Ui.Dim, TextAnchor.MiddleCenter, false, true);
+            string key = Entrada.NoControle ? "Y" : "F";
+            Ui.Text(new Rect(0f, Ui.H - 150f, Ui.W, 54f), mine ? $"Você está pronto. {key} para desmarcar." : $"Aperte {key} quando estiver pronto", 38f, mine ? Ui.Good : Color.white, TextAnchor.MiddleCenter, true, true);
         }
+
+        /// <summary>Quadro de treino: risca o que você já fez na sala de espera.</summary>
+        static void Training()
+        {
+            Jogador.Licao done = Jogador.Local.Fez;
+            float x = 30f, h = 44f + 5 * 38f + 14f, y = Ui.H - h - 30f;
+            Ui.Fill(new Rect(x, y, 430f, h), Ui.Panel, 8f);
+            bool all = done == Jogador.Licao.Tudo;
+            Ui.Text(new Rect(x + 20f, y + 6f, 390f, 36f), all ? "Aquecimento feito!" : "Aquecimento", 22f, all ? Ui.Good : Ui.Accent, TextAnchor.MiddleLeft, true);
+            string slide = Entrada.Nome(Acao.Deslizar);
+            string walk = Entrada.NoControle ? "Analógico" : $"{Entrada.Nome(Acao.Frente)}{Entrada.Nome(Acao.Esquerda)}{Entrada.Nome(Acao.Tras)}{Entrada.Nome(Acao.Direita)}";
+            (string key, string what)[] rows = { (walk, "andar"), (Entrada.Nome(Acao.Pular), "pular"), (Entrada.Nome(Acao.Esquivar), "esquivar"), (slide + " andando", "deslizar"), (slide + " no ar", "pancada no chão") };
+            for (int i = 0; i < 5; i++)
+            {
+                bool ok = ((int)done & 1 << i) != 0;
+                float at = y + 46f + i * 38f;
+                Ui.Fill(new Rect(x + 20f, at + 8f, 18f, 18f), ok ? Ui.Good : new Color(1f, 1f, 1f, 0.16f), 5f);
+                Ui.Text(new Rect(x + 52f, at, 170f, 34f), rows[i].key, 19f, ok ? Ui.Dim : Color.white, TextAnchor.MiddleLeft, true);
+                Ui.Text(new Rect(x + 220f, at, 200f, 34f), rows[i].what, 19f, ok ? Ui.Dim : Color.white);
+            }
+        }
+
+        static void Trophies()
+        {
+            Ui.Fill(new Rect(0f, 0f, Ui.W, Ui.H), new Color(0.01f, 0.01f, 0.03f, 0.5f));
+            float w = Mathf.Min(1360f, Ui.W - 100f), x = (Ui.W - w) * 0.5f, y = 150f;
+            Ui.Fill(new Rect(x - 30f, 60f, w + 60f, 900f), Ui.Panel, 12f);
+            Ui.Text(new Rect(x, 76f, 900f, 56f), $"Conquistas   {Conquistas.Quantas} de {Conquistas.Todas.Length}", 38f, Color.white, TextAnchor.MiddleLeft, true);
+            float cw = (w - 24f) / 3f;
+            for (int i = 0; i < Conquistas.Todas.Length; i++)
+            {
+                Conquistas.Item item = Conquistas.Todas[i];
+                bool has = Conquistas.Tem(item.Id);
+                var r = new Rect(x + i % 3 * (cw + 12f), y + i / 3 * 92f, cw, 82f);
+                Ui.Fill(r, has ? new Color(0.93f, 0.66f, 0.24f, 0.16f) : new Color(1f, 1f, 1f, 0.035f), 6f);
+                Ui.Text(new Rect(r.x + 8f, r.y, 60f, r.height), has ? "★" : "☆", 40f, has ? Ui.Accent : new Color(1f, 1f, 1f, 0.25f), TextAnchor.MiddleCenter);
+                Ui.Text(new Rect(r.x + 74f, r.y + 8f, cw - 84f, 32f), item.Nome, 24f, has ? Color.white : Ui.Dim, TextAnchor.MiddleLeft, true);
+                Ui.Text(new Rect(r.x + 74f, r.y + 42f, cw - 84f, 30f), item.Texto, 17f, Ui.Dim);
+            }
+            string[,] stats = Conquistas.Numeros();
+            float sw = w / stats.GetLength(0);
+            for (int i = 0; i < stats.GetLength(0); i++)
+            {
+                Ui.Text(new Rect(x + i * sw, 730f, sw, 50f), stats[i, 1], 32f, Ui.Accent, TextAnchor.MiddleCenter, true);
+                Ui.Text(new Rect(x + i * sw, 776f, sw, 30f), stats[i, 0], 18f, Ui.Dim, TextAnchor.MiddleCenter);
+            }
+            if (Ui.Button(new Rect(x, 870f, 300f, 62f), "Voltar", true)) { s_screen = Tela.Nada; if (InGame) Recapture(); }
+        }
+
+        /// <summary>O mercador: três cartas com preço, cura e troca.</summary>
+        void Shop()
+        {
+            Jogador me = Jogador.Local;
+            if (!me.Escolhendo.Value) { Waiting("Ainda comprando", Jogador.Todos.FindAll(p => p.Escolhendo.Value)); return; }
+            if (_stall != Match.LojaCartas) { if (_stall == null || _dealt != null) _deal = Time.unscaledTime; _stall = Match.LojaCartas; _dealt = null; }
+            int[] prices = Match.LojaPrecos;
+            var cards = new Carta[3];
+            for (int i = 0; i < 3; i++) cards[i] = _stall[i] == 255 ? new Carta { Titulo = "Vendido", Texto = "Volte sempre.", Selo = "", Cor = new Color(0.3f, 0.3f, 0.35f) } : Dados.Descrever((Melhoria)_stall[i], me.Classe, me.Ficha);
+            int pick = Cards("O mercador da Fenda", cards);
+            Color violet = new Color(0.8f, 0.55f, 1f);
+            Ui.Text(new Rect(0f, 212f, Ui.W, 40f), $"Você tem {me.Cacos.Value} cacos", 28f, violet, TextAnchor.MiddleCenter, true, true);
+            float gap = 34f, w = CardWidth(3, gap), x = Ui.W * 0.5f - (w * 3f + gap * 2f) * 0.5f;
+            for (int i = 0; i < 3; i++) if (_stall[i] != 255) Ui.Text(new Rect(x + i * (w + gap), 680f, w, 44f), prices[i] + " cacos", 30f, me.Cacos.Value >= prices[i] ? violet : Ui.Bad, TextAnchor.MiddleCenter, true, true);
+            if (pick >= 0) Comprar(pick);
+            GUI.enabled = !s_pause && s_screen == Tela.Nada;
+            float bw = 330f, bx = Ui.W * 0.5f - (bw * 3f + 40f) * 0.5f;
+            if (Ui.Button(new Rect(bx, 760f, bw, 64f), $"4   Curar   {prices[3]}", false, false, 24f, me.Cacos.Value >= prices[3] && me.Vivo && me.Hp.Value < me.Ficha.MaxHp)) Comprar(3);
+            if (Ui.Button(new Rect(bx + bw + 20f, 760f, bw, 64f), $"R   Trocar as cartas   {prices[4]}", false, false, 24f, me.Cacos.Value >= prices[4])) Comprar(4);
+            if (Ui.Button(new Rect(bx + (bw + 20f) * 2f, 760f, bw, 64f), "E   Seguir viagem", true)) Comprar(5);
+            GUI.enabled = true;
+            Waiting("Ainda comprando", Jogador.Todos.FindAll(p => p.Escolhendo.Value), 850f);
+        }
+        byte[] _stall;
 
         /// <summary>Os cinco melhores da turma, na sala de espera.</summary>
         static void Podio()
@@ -351,9 +525,10 @@ namespace Fenda
             for (int i = 0; i < n; i++)
             {
                 var r = new Rect(x + i * (w + gap), y, w, h);
-                bool hover = Ui.Px(r).Contains(Event.current.mousePosition) && !s_pause;
+                bool active = !s_pause && s_screen == Tela.Nada, focus = active && Ui.Foco(r);
+                bool hover = active && !Entrada.NoControle && Ui.Px(r).Contains(Event.current.mousePosition) || focus;
                 Card(r, cards[i], i + 1, hover, Mathf.Clamp01((Time.unscaledTime - _deal - i * 0.09f) * 5f));
-                if (!s_pause && s_screen == Tela.Nada && GUI.Button(Ui.Px(r), GUIContent.none, GUIStyle.none)) picked = i;
+                if (active && (GUI.Button(Ui.Px(r), GUIContent.none, GUIStyle.none) || Ui.Apertou(focus))) picked = i;
             }
             return picked;
         }
@@ -363,32 +538,39 @@ namespace Fenda
             if (_dealt != Match.MinhaOferta) { _dealt = Match.MinhaOferta; _deal = Time.unscaledTime; }
             Jogador me = Jogador.Local;
             Carta[] cards = System.Array.ConvertAll(Match.MinhaOferta, m => Dados.Descrever(m, me.Classe, me.Ficha));
-            int pick = Cards(me.Ficha.Path < 0 ? "Escolha seu caminho" : "Sala limpa! Escolha uma melhoria", cards);
+            bool relics = Dados.EhReliquia(Match.MinhaOferta[0]);
+            int pick = Cards(relics ? "Escolha uma relíquia" : me.Ficha.Path < 0 ? "Escolha seu caminho" : "Sala limpa! Escolha uma melhoria", cards);
             Waiting("Falta escolher", Jogador.Todos.FindAll(p => p.Escolhendo.Value));
             if (pick >= 0) Choose(pick);
         }
 
-        static void Waiting(string title, List<Jogador> who)
+        static void Waiting(string title, List<Jogador> who, float y = 720f)
         {
             if (Jogador.Todos.Count < 2) return;
-            Ui.Text(new Rect(0f, 720f, Ui.W, 34f), title + ": " + string.Join(", ", who.ConvertAll(p => p.IsOwner ? "você" : p.Nome)), 23f, Ui.Dim, TextAnchor.MiddleCenter, false, true);
+            Ui.Text(new Rect(0f, y, Ui.W, 34f), title + ": " + string.Join(", ", who.ConvertAll(p => p.IsOwner ? "você" : p.Nome)), 23f, Ui.Dim, TextAnchor.MiddleCenter, false, true);
         }
 
         void Vote()
         {
             if (_dealt != null) { _dealt = null; _deal = Time.unscaledTime; }
-            var cards = new Carta[3];
-            for (int i = 0; i < 3; i++) cards[i] = Dados.Descrever(Match.Bencoes[i]);
+            int n = Match.Decidindo ? 2 : 3;
+            var cards = new Carta[n];
+            if (Match.Decidindo)
+            {
+                cards[0] = new Carta { Titulo = "Fechar a Fenda", Texto = "Acaba aqui, com vitória. Os pontos ficam guardados.", Selo = "VITÓRIA", Cor = new Color(1f, 0.78f, 0.3f) };
+                cards[1] = new Carta { Titulo = "Ir mais fundo", Texto = "Os dois mundos de novo, bem mais fortes. Vocês ficam com tudo que têm.", Selo = $"FUNDO {Match.Fundo.Value + 1}", Cor = new Color(0.75f, 0.3f, 1f) };
+            }
+            else for (int i = 0; i < 3; i++) cards[i] = Dados.Descrever(Match.Bencoes[i]);
             bool done = Match.Escolhida >= 0;
-            int pick = Cards(done ? "O grupo escolheu: " + cards[Match.Escolhida].Titulo : "Votem numa bênção para o grupo", cards);
-            float gap = 34f, w = CardWidth(3, gap), x = Ui.W * 0.5f - (w * 3f + gap * 2f) * 0.5f;
-            for (int i = 0; i < 3; i++)
+            int pick = Cards(done ? "O grupo escolheu: " + cards[Match.Escolhida].Titulo : Match.Decidindo ? "O Guindaste caiu. E agora?" : "Votem numa bênção para o grupo", cards);
+            float gap = 34f, w = CardWidth(n, gap), x = Ui.W * 0.5f - (w * n + gap * (n - 1)) * 0.5f;
+            for (int i = 0; i < n; i++)
             {
                 bool mine = Match.MeuVoto == i, won = Match.Escolhida == i;
                 string text = won ? "ESCOLHIDA" : Match.Votos[i] == 1 ? "1 voto" : $"{Match.Votos[i]} votos";
                 Ui.Text(new Rect(x + i * (w + gap), 684f, w, 40f), text + (mine && !won ? "  (seu)" : ""), 25f, won ? Ui.Good : mine ? Ui.Accent : Ui.Dim, TextAnchor.MiddleCenter, true, true);
             }
-            Ui.Text(new Rect(0f, 740f, Ui.W, 34f), "Empate vai no sorteio.", 20f, Ui.Dim, TextAnchor.MiddleCenter, false, true);
+            Ui.Text(new Rect(0f, 740f, Ui.W, 34f), Match.Decidindo ? "Empate fecha a Fenda." : "Empate vai no sorteio.", 20f, Ui.Dim, TextAnchor.MiddleCenter, false, true);
             if (pick >= 0 && !done) Choose(pick);
         }
 
@@ -399,7 +581,7 @@ namespace Fenda
             Ui.Text(new Rect(0f, 90f, Ui.W, 110f), won ? "VITÓRIA" : "DERROTA", 96f, won ? new Color(1f, 0.8f, 0.35f) : Ui.Bad, TextAnchor.MiddleCenter, true, true);
             string phrase = won ? "A Fenda fechou. Por enquanto." : Mundo.Qual == 2 ? "A Cidade das Máquinas ficou com vocês de enfeite." : "O Castelo ganhou esqueletos novos.";
             int time = Mathf.RoundToInt(Match.Tempo.Value);
-            Ui.Text(new Rect(0f, 200f, Ui.W, 40f), $"{phrase}   Tempo: {time / 60}:{time % 60:00}", 25f, Color.white, TextAnchor.MiddleCenter, false, true);
+            Ui.Text(new Rect(0f, 200f, Ui.W, 40f), $"{phrase}   Tempo: {time / 60}:{time % 60:00}   {Perigos.Nome[Match.Perigo.Value]}{(Match.Fundo.Value > 0 ? $"   Fundo {Match.Fundo.Value}" : "")}", 25f, Color.white, TextAnchor.MiddleCenter, false, true);
             // O seu resultado e onde ele ficou no ranking.
             Registro run = Match.Meu;
             float w = 1320f, x = (Ui.W - w) * 0.5f, y = 330f;
@@ -441,9 +623,23 @@ namespace Fenda
             if (Ui.Button(new Rect(x, y, 400f, 64f), "Voltar ao jogo", true)) { s_pause = false; Recapture(); }
             if (Ui.Button(new Rect(x, y + 78f, 400f, 60f), "Opções")) s_screen = Tela.Opcoes;
             if (Ui.Button(new Rect(x, y + 152f, 400f, 60f), "Ranking")) s_screen = Tela.Ranking;
-            if (Ui.Button(new Rect(x, y + 226f, 400f, 60f), Match.IsServer ? "Encerrar a sala" : "Sair da sala")) { Match.Desistir(); Sessao.Atual.Leave(); return; }
-            if (Ui.Button(new Rect(x, y + 300f, 400f, 60f), "Fechar o jogo")) { Match.Desistir(); Application.Quit(); }
-            if (Match.Correndo) Ui.Text(new Rect(0f, y + 376f, Ui.W, 34f), "Sair agora guarda os seus pontos no ranking.", 20f, Ui.Dim, TextAnchor.MiddleCenter, false, true);
+            if (Ui.Button(new Rect(x, y + 226f, 400f, 60f), "Conquistas")) s_screen = Tela.Conquistas;
+            if (Match.Correndo && Ui.Button(new Rect(x + 416f, y, 230f, 64f), "Fiquei preso", false, false, 20f)) { Jogador.Local.DestravarRpc(); s_pause = false; Recapture(); }
+            if (Ui.Button(new Rect(x, y + 300f, 400f, 60f), Match.IsServer ? "Encerrar a sala" : "Sair da sala")) { Match.Desistir(); Sessao.Atual.Leave(); return; }
+            if (Ui.Button(new Rect(x, y + 374f, 400f, 60f), "Fechar o jogo")) { Match.Desistir(); Application.Quit(); }
+            Ficha f = Jogador.Local.Ficha;
+            float ry = 320f;
+            for (Melhoria m = Melhoria.Brasa; Match.Correndo && m < Melhoria.Total; m++)
+            {
+                if (!f.Tem(m)) continue;
+                Carta c = Dados.Descrever(m, Jogador.Local.Classe, f);
+                Ui.Fill(new Rect(40f, ry, 480f, 62f), Ui.Panel, 6f);
+                Ui.Fill(new Rect(40f, ry, 5f, 62f), c.Cor, 2f);
+                Ui.Text(new Rect(58f, ry + 3f, 450f, 24f), c.Titulo, 19f, c.Cor, TextAnchor.MiddleLeft, true);
+                Ui.Text(new Rect(58f, ry + 25f, 455f, 36f), c.Texto, 15f, Ui.Dim, TextAnchor.UpperLeft);
+                ry += 67f;
+            }
+            if (Match.Correndo) Ui.Text(new Rect(0f, y + 450f, Ui.W, 34f), "Sair agora guarda os seus pontos no ranking.", 20f, Ui.Dim, TextAnchor.MiddleCenter, false, true);
         }
 
         void Options()
@@ -452,17 +648,47 @@ namespace Fenda
             Ui.Fill(new Rect(0f, 0f, Ui.W, Ui.H), new Color(0.01f, 0.01f, 0.03f, 0.5f));
             float w = 960f, x = (Ui.W - w) * 0.5f, y = 150f;
             Ui.Fill(new Rect(x - 30f, 60f, w + 60f, 900f), Ui.Panel, 12f);
-            Ui.Text(new Rect(x, 76f, w, 56f), "Opções", 38f, Color.white, TextAnchor.MiddleLeft, true);
+            Ui.Text(new Rect(x, 76f, 200f, 56f), "Opções", 38f, Color.white, TextAnchor.MiddleLeft, true);
+            for (int i = 0; i < Abas.Length; i++) if (Ui.Button(new Rect(x + w - Abas.Length * 172f + i * 172f, 80f, 164f, 48f), Abas[i], false, s_options == i, 20f)) { s_options = i; s_binding = -1; }
             GUI.changed = false;
             Rect Row() { var r = new Rect(x, y, w, 58f); y += 64f; return r; }
-            c.sensitivity = Ui.Slider(Row(), "Sensibilidade do mouse", c.sensitivity, 0.1f, 4f, c.sensitivity.ToString("0.00"));
-            c.invertY = Ui.Toggle(Row(), "Inverter eixo vertical", c.invertY);
-            c.master = Ui.Slider(Row(), "Volume", c.master, 0f, 1f, Mathf.RoundToInt(c.master * 100f) + "%");
-            int quality = Ui.Choice(Row(), "Qualidade gráfica", c.quality, Config.Qualities);
-            c.fov = Mathf.Round(Ui.Slider(Row(), "Campo de visão", c.fov, 75f, 115f, Mathf.RoundToInt(c.fov) + "°"));
-            c.shake = Ui.Slider(Row(), "Tremor da câmera", c.shake, 0f, 1f, Mathf.RoundToInt(c.shake * 100f) + "%");
-            bool full = Ui.Toggle(Row(), "Tela cheia", c.fullscreen);
-            c.showFps = Ui.Toggle(Row(), "Mostrar FPS", c.showFps);
+            string Percent(float v) => Mathf.RoundToInt(v * 100f) + "%";
+            int quality = c.quality;
+            bool full = c.fullscreen;
+            switch (s_options)
+            {
+                case 0:
+                    c.sensitivity = Ui.Slider(Row(), "Sensibilidade do mouse", c.sensitivity, 0.1f, 4f, c.sensitivity.ToString("0.00"));
+                    c.padSpeed = Ui.Slider(Row(), "Velocidade da mira no controle", c.padSpeed, 0.2f, 2.5f, c.padSpeed.ToString("0.00"));
+                    c.invertY = Ui.Toggle(Row(), "Inverter eixo vertical", c.invertY);
+                    c.fov = Mathf.Round(Ui.Slider(Row(), "Campo de visão", c.fov, 75f, 115f, Mathf.RoundToInt(c.fov) + "°"));
+                    c.shake = Ui.Slider(Row(), "Tremor da câmera", c.shake, 0f, 1f, Percent(c.shake));
+                    if (Ui.Button(new Rect(x, y + 10f, 430f, 54f), c.hints == 0 ? "As dicas vão aparecer de novo" : "Mostrar as dicas de novo", false, false, 21f, c.hints != 0)) { c.hints = 0; _dirty = true; }
+                    break;
+                case 1:
+                    c.master = Ui.Slider(Row(), "Volume geral", c.master, 0f, 1f, Percent(c.master));
+                    c.music = Ui.Slider(Row(), "Música", c.music, 0f, 1f, Percent(c.music));
+                    c.effects = Ui.Slider(Row(), "Efeitos", c.effects, 0f, 1f, Percent(c.effects));
+                    break;
+                case 2:
+                    quality = Ui.Choice(Row(), "Qualidade gráfica", c.quality, Config.Qualities);
+                    c.comic = Ui.Toggle(Row(), "Visual de quadrinhos", c.comic, "Contorno, retícula e onomatopeias. Desligado, fica como antes.");
+                    full = Ui.Toggle(Row(), "Tela cheia", c.fullscreen);
+                    c.showFps = Ui.Toggle(Row(), "Mostrar FPS", c.showFps);
+                    break;
+                default:
+                    for (int i = 0; i < (int)Acao.Total; i++)
+                    {
+                        var r = new Rect(x + i % 2 * (w * 0.5f + 8f), y + i / 2 * 66f, w * 0.5f - 8f, 58f);
+                        Ui.Fill(r, new Color(1f, 1f, 1f, 0.03f), 4f);
+                        Ui.Text(new Rect(r.x + 16f, r.y, r.width - 190f, r.height), Entrada.Nomes[i], 19f, Color.white);
+                        if (Ui.Button(new Rect(r.xMax - 168f, r.y + 6f, 160f, 46f), s_binding == i ? "aperte..." : Entrada.Escrita((Acao)i), s_binding == i, false, 21f)) s_binding = i;
+                    }
+                    y += 6 * 66f;
+                    if (Ui.Button(new Rect(x + w * 0.5f + 8f, y - 60f, w * 0.5f - 8f, 46f), "Voltar às teclas de fábrica", false, false, 19f)) Entrada.Restaurar();
+                    Ui.Text(new Rect(x, y + 14f, w, 150f), "Atirar e mirar ficam nos botões do mouse. Esc cancela a troca.\n\nControle: A pula, B esquiva, RS desliza, X recarrega, LB habilidade, RB segunda habilidade, Y usa, RT atira, LT mira ou bloqueia.", 19f, Ui.Dim, TextAnchor.UpperLeft);
+                    break;
+            }
             bool window = full != c.fullscreen;
             c.fullscreen = full;
             if (quality != c.quality) { c.quality = quality; GUI.changed = true; }
@@ -473,11 +699,11 @@ namespace Fenda
                 if (InGame) c.ApplyTo(Jogador.Local.Cam); else c.ApplyTo(_camera);
                 _dirty = true;
             }
-            Ui.Text(new Rect(x, y + 10f, w, 60f), "Modelos dos personagens feitos com Meshy (meshy.ai). A lista completa de sons e licenças está em Créditos.", 19f, Ui.Dim);
-            if (Ui.Button(new Rect(x, 870f, 300f, 62f), "Pronto", true)) { s_screen = Tela.Nada; if (_dirty) c.Save(); _dirty = false; if (InGame) Recapture(); }
+            if (Ui.Button(new Rect(x, 870f, 300f, 62f), "Pronto", true)) { s_binding = -1; s_screen = Tela.Nada; if (_dirty) c.Save(); _dirty = false; if (InGame) Recapture(); }
             if (Ui.Button(new Rect(x + 320f, 870f, 240f, 62f), "Créditos")) s_screen = Tela.Creditos;
         }
         bool _dirty;
+        static readonly string[] Abas = { "Jogo", "Som", "Vídeo", "Controles" };
 
         static void Credits()
         {
@@ -521,9 +747,19 @@ namespace Fenda
                 }
             y += 56f;
             int k = 0;
+            Ui.Fill(new Rect(x + w + 26f, 26f, w + 28f, 760f), Ui.Panel, 10f);
+            Ui.Text(new Rect(x + w + 40f, 40f, w, 40f), "Relíquias e cacos", 25f, Ui.Accent, TextAnchor.MiddleLeft, true);
+            if (Ui.Button(new Rect(x + w + 40f, 92f, 276f, 46f), "+100 cacos", false, false, 18f)) { Match.DeTeste.Value = true; me.ServerCacos(100); }
             for (int i = (int)Melhoria.ForcaDoCaminho; i < (int)Melhoria.Total; i++)
             {
                 if ((Melhoria)i == Melhoria.ArmaNova) continue;
+                if (Dados.EhReliquia((Melhoria)i))
+                {
+                    int j = i - (int)Melhoria.Brasa;
+                    bool has = me.Ficha.Tem((Melhoria)i);
+                    if (Ui.Button(new Rect(x + w + 40f + j % 3 * 188f, 152f + j / 3 * 52f, 184f, 46f), Dados.NomeDaReliquia((Melhoria)i), false, has, 16f) && !has) { Match.DeTeste.Value = true; Match.ServerDar(me, (Melhoria)i); }
+                    continue;
+                }
                 if (Ui.Button(new Rect(x + k % 3 * 188f, y + k / 3 * 52f, 184f, 46f), Dados.Descrever((Melhoria)i, me.Classe, me.Ficha).Titulo, false, false, 17f)) { Match.DeTeste.Value = true; Match.ServerDar(me, (Melhoria)i); }
                 k++;
             }

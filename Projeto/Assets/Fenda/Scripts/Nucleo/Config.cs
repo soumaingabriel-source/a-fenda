@@ -32,8 +32,15 @@ namespace Fenda
         public string nickname = "Jogador";
         public string lastIp = "";
         public float sensitivity = 1f, master = 0.8f, fov = 96f, shake = 1f;
+        public float music = 0.8f, effects = 1f, padSpeed = 1f;
         public int quality = 2;
-        public bool invertY, fullscreen = true, showFps;
+        public bool invertY, fullscreen = true, showFps, comic = true;
+        /// <summary>Teclas na ordem de <see cref="Acao"/>. Vazio usa as de fábrica.</summary>
+        public int[] keys = new int[0];
+        /// <summary>Dicas que já apareceram uma vez (um bit por dica).</summary>
+        public int hints;
+        /// <summary>Dificuldade escolhida por último na sala de espera.</summary>
+        public int danger;
 
         static Config s_current;
         static UniversalRenderPipelineAsset s_pipeline;
@@ -66,12 +73,18 @@ namespace Fenda
         static Config Load()
         {
             var config = new Config();
-            try { if (File.Exists(FilePath)) JsonUtility.FromJsonOverwrite(File.ReadAllText(FilePath), config); }
+            // Primeira vez nesta versão: aproveita nome e ajustes da outra, só lendo o arquivo dela.
+            string mine = FilePath, other = Path.Combine(Application.persistentDataPath, "..", "A Fenda", "config.json");
+            try { if (File.Exists(mine) || Argument("-config") == null && File.Exists(mine = other)) JsonUtility.FromJsonOverwrite(File.ReadAllText(mine), config); }
             catch (Exception e) { Debug.LogWarning($"Configurações ilegíveis, usando o padrão: {e.Message}"); config = new Config(); }
             config.nickname = CleanName(config.nickname);
             config.quality = Mathf.Clamp(config.quality, 0, 2);
             config.sensitivity = Mathf.Clamp(config.sensitivity, 0.05f, 6f);
             config.fov = Mathf.Clamp(config.fov, 75f, 120f);
+            config.music = Mathf.Clamp01(config.music);
+            config.effects = Mathf.Clamp01(config.effects);
+            config.padSpeed = Mathf.Clamp(config.padSpeed, 0.2f, 3f);
+            config.keys ??= new int[0];
             return config;
         }
 
@@ -117,6 +130,7 @@ namespace Fenda
             }
             EnsureVolume();
             s_bloom.active = quality > 0;
+            foreach (FullScreenPassRendererFeature pass in Resources.FindObjectsOfTypeAll<FullScreenPassRendererFeature>()) if (pass.name == "Quadrinho") pass.SetActive(comic);
         }
 
         static void EnsureVolume()

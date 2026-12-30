@@ -9,7 +9,7 @@ using Random = UnityEngine.Random;
 
 namespace Fenda
 {
-    public enum Fase : byte { Lobby, Roleta, Conversa, Caminho, Luta, Recompensa, Votacao, Fim }
+    public enum Fase : byte { Lobby, Roleta, Conversa, Caminho, Luta, Recompensa, Votacao, Loja, Fim }
 
     /// <summary>A run: o host conduz salas, ondas, recompensas, votação e fim; todos recebem o estado pela rede.</summary>
     public sealed class Partida : NetworkBehaviour
@@ -33,6 +33,20 @@ namespace Fenda
         public readonly NetworkVariable<float> Tempo = new NetworkVariable<float>();
         /// <summary>Alguém usou o menu de testes: a run vale para brincar, mas não entra no ranking.</summary>
         public readonly NetworkVariable<bool> DeTeste = new NetworkVariable<bool>();
+        /// <summary>Dificuldade: 0 normal, 1 difícil, 2 pesadelo.</summary>
+        public readonly NetworkVariable<byte> Perigo = new NetworkVariable<byte>();
+        /// <summary>Quantas vezes o grupo já fechou os dois mundos e resolveu ir mais fundo.</summary>
+        public readonly NetworkVariable<byte> Fundo = new NetworkVariable<byte>();
+        public readonly NetworkVariable<Evento> Evento = new NetworkVariable<Evento>();
+        public readonly NetworkVariable<Desafio> Desafio = new NetworkVariable<Desafio>();
+        /// <summary>O número do desafio (segundos, pancadas, combo) e se já acabou: 0 valendo, 1 cumprido, 2 perdido.</summary>
+        public readonly NetworkVariable<int> DesafioConta = new NetworkVariable<int>();
+        public readonly NetworkVariable<byte> DesafioFim = new NetworkVariable<byte>();
+        /// <summary>Onde está o altar maldito. Zero: não tem.</summary>
+        public readonly NetworkVariable<Vector3> Altar = new NetworkVariable<Vector3>();
+        public readonly NetworkVariable<float> AltarCarga = new NetworkVariable<float>();
+        /// <summary>A sala atual ou a próxima foi amaldiçoada no altar.</summary>
+        public readonly NetworkVariable<bool> Maldita = new NetworkVariable<bool>();
 
         // O que as telas leem.
         public Melhoria[] MinhaOferta { get; private set; }
@@ -40,6 +54,11 @@ namespace Fenda
         public int[] Votos { get; private set; } = new int[3];
         public int MeuVoto { get; set; } = -1;
         public int Escolhida { get; private set; } = -1;
+        /// <summary>A votação atual é fechar a Fenda ou ir mais fundo.</summary>
+        public bool Decidindo { get; private set; }
+        /// <summary>O mercador: cartas (255 é vendida) e preços. As posições 3 e 4 são a cura e a troca.</summary>
+        public byte[] LojaCartas { get; private set; }
+        public int[] LojaPrecos { get; private set; }
         public (ulong Id, Classe Classe)[] Sorteio { get; private set; }
         public float SorteioDesde { get; private set; }
         public string Aviso { get; private set; } = "";
@@ -56,7 +75,7 @@ namespace Fenda
         public bool AcceptsPlayers => Fase.Value == Fenda.Fase.Lobby;
         public bool Congelado => Fase.Value == Fenda.Fase.Fim || Time.time < _frozenUntil;
         public int InimigosVivos => Inimigo.Todos.Count;
-        public bool Correndo => Fase.Value >= Fenda.Fase.Caminho && Fase.Value <= Fenda.Fase.Votacao;
+        public bool Correndo => Fase.Value >= Fenda.Fase.Caminho && Fase.Value <= Fenda.Fase.Loja;
 
         float _frozenUntil;
         readonly List<(float At, Action Do)> _later = new List<(float, Action)>();
@@ -69,6 +88,10 @@ namespace Fenda
             Bencaos.OnValueChanged += (_, _) => { foreach (Jogador p in Jogador.Todos) p.Recalcular(); };
             Portas.OnValueChanged += (_, now) => Mundo.Abrir(now);
             Fase.OnValueChanged += OnFase;
+            Evento.OnValueChanged += (_, now) => Mundo.Apagar(now == Fenda.Evento.Apagao);
+            Altar.OnValueChanged += (_, now) => AltarMaldito.Mostrar(now);
+            DesafioFim.OnValueChanged += (_, now) => { if (now == 1) { Hud.Avisar("DESAFIO CUMPRIDO", "Cacos na mão.", Ui.Good); Sfx.Flat(ProceduralAudio.Win(), 0.45f); if (Correndo) Conquistas.Desafio(); } };
+            if (IsServer) Perigo.Value = (byte)Mathf.Clamp(int.TryParse(Config.Argument("-perigo"), out int hard) ? hard : Config.Current.danger, 0, 2);
             Mundo.Montar(0, 0);
         }
 
@@ -93,7 +116,7 @@ namespace Fenda
             {
                 id = System.Guid.NewGuid().ToString("N").Substring(0, 16), nome = p.Nome, classe = (int)p.Classe, caminho = f.Path, nivel = f.Level, pontos = p.Pontos.Value,
                 mundo = Mathf.Clamp(Mundo.Qual, 1, 2), sala = Mathf.Max(0, Sala.Value) + 1, venceu = won, tempo = Mathf.RoundToInt(Tempo.Value), abates = p.Abates.Value,
-                jogadores = Jogador.Todos.Count, data = DateTime.Now.ToString("dd/MM/yyyy")
+                jogadores = Jogador.Todos.Count, data = DateTime.Now.ToString("dd/MM/yyyy"), fundo = Fundo.Value, perigo = Perigo.Value
             };
         }
 
@@ -111,7 +134,7 @@ namespace Fenda
             Registro r = JsonUtility.FromJson<Registro>(line);
             Resultado.Add(r);
             Resultado.Sort((a, b) => b.pontos.CompareTo(a.pontos));
-            if (NetworkManager.LocalClientId == who) Meu = r;
+            if (NetworkManager.LocalClientId == who) { Meu = r; if (!DeTeste.Value) Conquistas.Run(r); }
             if (!DeTeste.Value || Config.Flag("-rankingteste")) Guarda(r);
         }
 
@@ -137,6 +160,7 @@ namespace Fenda
         {
             if (!IsSpawned) return;
             float now = Time.time;
+            Cacos.Tick(Time.deltaTime);
             for (int i = 0; i < _later.Count; i++)
             {
                 if (_later[i].At > now) continue;
@@ -155,6 +179,8 @@ namespace Fenda
         void OnFase(Fase before, Fase now)
         {
             if (now == Fenda.Fase.Lobby && Jogador.Local != null) Jogador.Local.Pronto.Value = false;
+            if (now == Fenda.Fase.Loja) Mercador.Montar(Sala.Value >= 0 && Sala.Value < Mundo.Salas.Count ? Mundo.Salas[Sala.Value] : null);
+            else if (before == Fenda.Fase.Loja) Mercador.Sair();
             if (now == Fenda.Fase.Fim)
             {
                 Sfx.Flat(Vitoria.Value ? ProceduralAudio.LevelMax() : ProceduralAudio.Fail(), 0.7f);
@@ -191,8 +217,10 @@ namespace Fenda
             Combate.Clear();
             Fx.Clear();
             foreach (Poca pool in FindObjectsByType<Poca>()) Destroy(pool.gameObject);
+            Mercador.Sair();
             Mundo.Montar(world, seed);
             Mundo.Abrir(0);
+            Conquistas.Entrou(world, Fundo.Value);
             _frozenUntil = Time.time + 0.4f;
             if (world > 0) Sfx.Flat(ProceduralAudio.Rift(), 0.7f);
         }
@@ -226,6 +254,24 @@ namespace Fenda
             Bencoes = new[] { (Bencao)a, (Bencao)b, (Bencao)c };
             Votos = new int[3];
             MeuVoto = Escolhida = -1;
+            Decidindo = false;
+            Menu.Recapture();
+        }
+
+        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+        void DecisaoRpc()
+        {
+            Votos = new int[3];
+            MeuVoto = Escolhida = -1;
+            Decidindo = true;
+            Conquistas.Fechou();
+            Menu.Recapture();
+        }
+
+        [Rpc(SendTo.SpecifiedInParams, InvokePermission = RpcInvokePermission.Server)]
+        void LojaRpc(byte[] cards, int[] prices, RpcParams to)
+        {
+            LojaCartas = cards; LojaPrecos = prices;
             Menu.Recapture();
         }
 
@@ -263,6 +309,7 @@ namespace Fenda
         void ServerStep()
         {
             Combate.Tick();
+            if (Fase.Value == Fenda.Fase.Luta) ServerSala();
             if (Fase.Value == Fenda.Fase.Lobby)
             {
                 int wanted = int.TryParse(Config.Argument("-jogadores"), out int n) ? n : 1;
@@ -297,7 +344,7 @@ namespace Fenda
             var ids = new ulong[players.Length];
             var bytes = new byte[players.Length];
             for (int i = 0; i < players.Length; i++) { ids[i] = players[i].OwnerClientId; bytes[i] = (byte)classes[i]; }
-            Bencaos.Value = 0; Duplas.Value = 0; Tempo.Value = 0f; _rewards = 0; Vitoria.Value = false; Restantes.Value = 0;
+            Bencaos.Value = 0; Duplas.Value = 0; Tempo.Value = 0f; _rewards = 0; Fundo.Value = 0; LimparSala(); Maldita.Value = false; _lastEvent = Fenda.Evento.Nenhum; Vitoria.Value = false; Restantes.Value = 0;
             DeTeste.Value = Jogador.Todos.Exists(p => p.Imortal);
             _cleared = 0;
             RoletaRpc(ids, bytes);
@@ -327,29 +374,260 @@ namespace Fenda
 
         IEnumerator Run(int world, int room)
         {
-            for (_world = world; _world <= 2; _world++, room = 0)
+            for (_world = world; ; _world++, room = 0)
             {
-                yield return Entrar(_world);
+                Fundo.Value = (byte)Mathf.Min(99, (_world - 1) / 2);
+                int theme = Tema(_world);
+                yield return Entrar(theme);
                 for (int r = room; r <= Mundo.SalasPorMundo; r++)
                 {
                     bool boss = r == Mundo.SalasPorMundo;
                     if (r == room && room > 0) foreach (Jogador p in Jogador.Todos) p.TeleportRpc(Mundo.Salas[r].Entrada + Vector3.back * 6f + Vector3.right * (Jogador.Todos.IndexOf(p) - 1.5f), 0f);
                     yield return Caminhar(r);
+                    bool cursed = Maldita.Value, relic = cursed || r == SalaDoMini;
+                    SortearSala(r, boss);
                     Fase.Value = Fenda.Fase.Luta;
                     _fell.Clear();
-                    if (boss) yield return Chefe(_world);
-                    else yield return Lutar(_world, r);
-                    foreach (Jogador p in Jogador.Todos) p.ServerPontos((boss ? Pontuacao.Chefe(_world) : Pontuacao.Sala(_cleared)) + (_fell.Contains(p) ? 0 : Pontuacao.SemCair));
+                    if (boss) yield return Chefe(theme);
+                    else yield return Lutar(theme, r);
+                    FecharDesafio();
+                    foreach (Jogador p in Jogador.Todos)
+                    {
+                        p.ServerPontos((boss ? Pontuacao.Chefe(_world) : Pontuacao.Sala(_cleared)) + (_fell.Contains(p) ? 0 : Pontuacao.SemCair));
+                        p.ServerCacos(boss ? 60 : 8);
+                    }
                     _cleared++;
+                    LimparSala();
+                    Maldita.Value = false;
                     yield return new WaitForSeconds(boss ? 3.2f : 0.7f);
                     Engenho.LimparTudo();
-                    if (boss && _world == 2) { Terminar(true); yield break; }
-                    if (boss) yield return Votar();
-                    else yield return Premiar();
+                    if (boss && theme == 2)
+                    {
+                        foreach (Jogador p in Jogador.Todos) p.ServerPontos(Pontuacao.Vitoria + (_world == 2 ? Pontuacao.Pressa(Tempo.Value) : 0));
+                        yield return Decidir();
+                        if (!_deeper) { Terminar(true); yield break; }
+                    }
+                    else if (boss) yield return Votar();
+                    else yield return Premiar(p => Ofertar(p, _rewards), true);
+                    if (relic) yield return Premiar(OfertarReliquias, false);
                     foreach (Jogador p in Jogador.Todos) if (!p.Vivo) p.ServerRevive(0.5f); else p.ServerHeal(p.Ficha.MaxHp * (boss ? 1f : 0.2f));
+                    if (r == 2 || r == 5) yield return Mercar();
+                    else if (!boss && (r > 0 || _world > 1) && Random.value < 0.5f) Altar.Value = PontoDoAltar(r);
                 }
             }
         }
+
+        public const int SalaDoMini = 3;
+        static int Tema(int world) => (world - 1) % 2 + 1;
+
+        // ---------- o que muda de sala para sala ----------
+
+        Evento _lastEvent;
+        float _nextMeteor, _roomSince;
+        int _goal;
+
+        void SortearSala(int r, bool boss)
+        {
+            Altar.Value = Vector3.zero;
+            _roomSince = Time.time;
+            foreach (Jogador p in Jogador.Todos) p.Neve = 0;
+            Evento now = Fenda.Evento.Nenhum;
+            if (!boss && r >= 1 && Random.value < 0.38f + 0.15f * Fundo.Value)
+                do now = (Evento)Random.Range(1, (int)Fenda.Evento.Total); while (now == _lastEvent);
+            if (int.TryParse(Config.Argument("-evento"), out int forced)) now = (Evento)forced;
+            if (now != Fenda.Evento.Nenhum) _lastEvent = now;
+            Evento.Value = now;
+            Desafio dare = boss || r == 0 || r == SalaDoMini || Random.value < 0.35f ? Fenda.Desafio.Nenhum : (Desafio)Random.Range(1, (int)Fenda.Desafio.Total);
+            int crowd = Jogador.Todos.Count;
+            _goal = dare switch { Fenda.Desafio.Rapido => 38 + r * 7 + (Tema(_world) == 2 ? 14 : 0), Fenda.Desafio.SemDano => 2 + crowd * 2, Fenda.Desafio.Combo => 5 + Mathf.Min(4, r), _ => 3 + r / 2 + crowd };
+            DesafioConta.Value = _goal;
+            DesafioFim.Value = 0;
+            Desafio.Value = dare;
+            string line = now != Fenda.Evento.Nenhum ? Eventos.Texto[(int)now] : Maldita.Value ? "A Fenda ouviu. Agora aguenta." : "";
+            if (now != Fenda.Evento.Nenhum || Maldita.Value) AvisoRpc(new FixedString128Bytes(now != Fenda.Evento.Nenhum ? Eventos.Nome[(int)now] : "SALA MALDITA"), new FixedString128Bytes(line));
+        }
+
+        void LimparSala()
+        {
+            Evento.Value = Fenda.Evento.Nenhum;
+            Desafio.Value = Fenda.Desafio.Nenhum;
+            Altar.Value = Vector3.zero;
+            AltarCarga.Value = 0f;
+        }
+
+        void Perde() { if (DesafioFim.Value == 0) DesafioFim.Value = 2; }
+
+        /// <summary>Roda durante a luta: relógio do desafio e pedras caindo.</summary>
+        void ServerSala()
+        {
+            if (Desafio.Value == Fenda.Desafio.Rapido && DesafioFim.Value == 0)
+            {
+                int left = Mathf.CeilToInt(_goal - (Time.time - _roomSince));
+                if (left != DesafioConta.Value) DesafioConta.Value = Mathf.Max(0, left);
+                if (left <= 0) Perde();
+            }
+            else if (Desafio.Value == Fenda.Desafio.Combo && DesafioFim.Value == 0)
+                foreach (Jogador p in Jogador.Todos) if (p.Combo.Value >= _goal) { Cumpre(); break; }
+            if (Evento.Value != Fenda.Evento.Meteoros || Time.time < _nextMeteor) return;
+            _nextMeteor = Time.time + Random.Range(0.7f, 1.3f) / (1f + 0.25f * (Jogador.Todos.Count - 1));
+            Jogador near = Jogador.Todos[Random.Range(0, Jogador.Todos.Count)];
+            Vector2 off = Random.insideUnitCircle * 6f;
+            Vector3 at = Mundo.NoChao(near.transform.position + new Vector3(off.x, 0f, off.y));
+            const float seconds = 1.3f, radius = 2.7f;
+            MeteoroRpc(at, radius, seconds);
+            float damage = 15f * Perigos.Dano[Perigo.Value] * (Tema(_world) == 2 ? 1.3f : 1f), hurt = 70f * (1f + 0.5f * Mathf.Max(0, _world - 1));
+            Depois(seconds, () =>
+            {
+                // A pedra não escolhe lado: machuca inimigo também.
+                Combate.Explodir(null, at, radius, hurt, FxKind.Bomb);
+                foreach (Jogador p in Jogador.Todos.ToArray()) if (Vector3.Distance(p.transform.position, at) < radius + 0.3f) p.ServerHit(damage, at, null, true);
+            });
+        }
+
+        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+        void MeteoroRpc(Vector3 at, float radius, float seconds)
+        {
+            Fx.Warn(at, radius, seconds, new Color(1f, 0.5f, 0.15f));
+            QuedaDeBomba.Criar(at + new Vector3(5f, 24f, 7f), at, seconds, new Color(1f, 0.5f, 0.15f), 0.6f, false);
+        }
+
+        void Cumpre()
+        {
+            if (DesafioFim.Value != 0) return;
+            DesafioFim.Value = 1;
+            foreach (Jogador p in Jogador.Todos) { p.ServerCacos(25 + 5 * Mathf.Min(6, _world)); p.ServerPontos(400); }
+        }
+
+        void FecharDesafio()
+        {
+            if (Desafio.Value == Fenda.Desafio.Nenhum || DesafioFim.Value != 0) return;
+            if (Desafio.Value is Fenda.Desafio.Rapido or Fenda.Desafio.SemDano) Cumpre(); else Perde();
+        }
+
+        public void ServerApanhou(Jogador p)
+        {
+            if (Desafio.Value != Fenda.Desafio.SemDano || DesafioFim.Value != 0) return;
+            DesafioConta.Value = Mathf.Max(0, DesafioConta.Value - 1);
+            if (DesafioConta.Value == 0) Perde();
+        }
+
+        static Vector3 PontoDoAltar(int r)
+        {
+            Sala room = Mundo.Salas[r];
+            for (int i = 0; i < 40; i++)
+            {
+                var at = new Vector3(Random.Range(-0.4f, 0.4f) * (room.Largura - 6f), 0.1f, room.Z0 + Random.Range(room.Comprimento * 0.35f, room.Comprimento - 5f));
+                if (NavMesh.SamplePosition(at, out NavMeshHit hit, 1f, NavMesh.AllAreas) && hit.position.y < 0.6f && !Physics.CheckSphere(hit.position + Vector3.up * 1.1f, 0.8f, Camadas.Solido) && Alcanca(hit.position, room.Entrada)) return hit.position;
+            }
+            return Vector3.zero;
+        }
+
+        /// <summary>Segurar o botão de usar perto do altar: a próxima sala vem pior e paga com uma relíquia.</summary>
+        void ServerAltar()
+        {
+            if (Altar.Value == Vector3.zero || Maldita.Value) return;
+            Jogador who = Jogador.Todos.Find(p => p.Vivo && p.Has(Pose.Usando) && Vector3.Distance(p.transform.position, Altar.Value) < 3.2f);
+            float now = Mathf.Clamp01(AltarCarga.Value + Time.deltaTime * (who != null ? 0.8f : -1.5f));
+            if (now != AltarCarga.Value) AltarCarga.Value = now;
+            if (now < 1f) return;
+            Maldita.Value = true;
+            FxRpc(FxKind.HeadBoom, Altar.Value + Vector3.up, default, 3f);
+            Altar.Value = Vector3.zero;
+            AltarCarga.Value = 0f;
+            AvisoRpc(new FixedString128Bytes("PACTO FEITO"), new FixedString128Bytes("A próxima sala vem pior. Quem sobreviver leva uma relíquia."));
+        }
+
+        public void ServerDestravar(Jogador p)
+        {
+            if (!Correndo || !p.Vivo || Sala.Value < 0 || Sala.Value >= Mundo.Salas.Count) return;
+            Debug.Log($"[RUN] destravado de {p.transform.position}, sala {Sala.Value + 1}");
+            p.TeleportRpc(Mundo.Salas[Sala.Value].Entrada, 0f);
+        }
+
+        // ---------- mercador ----------
+
+        sealed class Banca { public Melhoria[] Cartas = new Melhoria[3]; public bool[] Vendida = new bool[3]; public int Trocas; }
+        readonly Dictionary<ulong, Banca> _stalls = new Dictionary<ulong, Banca>();
+
+        float Inflacao => 1f + 0.3f * (_world - 1);
+        int Preco(Melhoria m) => Mathf.RoundToInt((Dados.EhReliquia(m) ? 130f : m is Melhoria.ForcaDoCaminho or Melhoria.AlcanceDoCaminho ? 85f : 65f) * Inflacao);
+
+        void Arrumar(Jogador p, Banca stall)
+        {
+            stall.Vendida = new bool[3];
+            List<Melhoria> relics = Dados.ReliquiasNovas(p.Ficha);
+            stall.Cartas[0] = relics.Count > 0 ? relics[0] : Dados.Gerais[Random.Range(0, Dados.Gerais.Length)];
+            stall.Cartas[1] = Dados.Gerais[Random.Range(0, Dados.Gerais.Length)];
+            do stall.Cartas[2] = p.Ficha.Path >= 0 && Random.value < 0.5f ? (Random.value < 0.5f ? Melhoria.ForcaDoCaminho : Melhoria.AlcanceDoCaminho) : Dados.Gerais[Random.Range(0, Dados.Gerais.Length)]; while (stall.Cartas[2] == stall.Cartas[1]);
+        }
+
+        int[] Precos(Banca stall) => new[] { Preco(stall.Cartas[0]), Preco(stall.Cartas[1]), Preco(stall.Cartas[2]), Mathf.RoundToInt(35f * Inflacao), Mathf.RoundToInt(15f * Inflacao * (1 + stall.Trocas)) };
+
+        void MandarBanca(Jogador p, Banca stall)
+        {
+            var cards = new byte[3];
+            for (int i = 0; i < 3; i++) cards[i] = stall.Vendida[i] ? (byte)255 : (byte)stall.Cartas[i];
+            LojaRpc(cards, Precos(stall), RpcTarget.Single(p.OwnerClientId, RpcTargetUse.Temp));
+        }
+
+        IEnumerator Mercar()
+        {
+            _stalls.Clear();
+            foreach (Jogador p in Jogador.Todos)
+            {
+                var stall = new Banca();
+                Arrumar(p, stall);
+                _stalls[p.OwnerClientId] = stall;
+                MandarBanca(p, stall);
+                p.Escolhendo.Value = true;
+            }
+            Fase.Value = Fenda.Fase.Loja;
+            float until = Time.time + 75f;
+            Prazo.Value = 75f;
+            while (Jogador.Todos.Exists(p => p.Escolhendo.Value))
+            {
+                if (Time.time > until) foreach (Jogador p in Jogador.Todos) p.Escolhendo.Value = false;
+                yield return null;
+            }
+            yield return new WaitForSeconds(0.3f);
+        }
+
+        public void ServerCompra(Jogador p, int slot)
+        {
+            if (Fase.Value != Fenda.Fase.Loja || !p.Escolhendo.Value || !_stalls.TryGetValue(p.OwnerClientId, out Banca stall)) return;
+            if (slot >= 5) { p.Escolhendo.Value = false; return; }
+            if (slot < 0 || slot < 3 && stall.Vendida[slot]) return;
+            int price = Precos(stall)[slot];
+            if (p.Cacos.Value < price || slot == 3 && (!p.Vivo || p.Hp.Value >= p.Ficha.MaxHp)) return;
+            p.Cacos.Value -= price;
+            if (slot == 3) { p.ServerHeal(p.Ficha.MaxHp * 0.45f); FxRpc(FxKind.Heal, p.Peito, default, 1f); }
+            else if (slot == 4) { stall.Trocas++; Arrumar(p, stall); }
+            else { stall.Vendida[slot] = true; ServerDar(p, stall.Cartas[slot]); }
+            Debug.Log($"[RUN] {p.Classe} comprou {(slot == 3 ? "cura" : slot == 4 ? "troca" : stall.Cartas[slot].ToString())} por {price}, sobraram {p.Cacos.Value} cacos");
+            MandarBanca(p, stall);
+        }
+
+        // ---------- fechar ou ir mais fundo ----------
+
+        bool _deeper;
+
+        IEnumerator Decidir()
+        {
+            _votes.Clear();
+            DecisaoRpc();
+            Fase.Value = Fenda.Fase.Votacao;
+            _deciding = true;
+            float until = Time.time + 40f;
+            Prazo.Value = 40f;
+            while (Time.time < until && _votes.Count < Jogador.Todos.Count) yield return null;
+            _deciding = false;
+            int[] tally = Tally();
+            _deeper = tally[1] > tally[0]; // empate fecha: ninguém é arrastado
+            VotosRpc(tally[0], tally[1], 0, _deeper ? 1 : 0);
+            Debug.Log($"[RUN] decisão: {(_deeper ? "ir mais fundo" : "fechar a Fenda")} ({tally[0]} a {tally[1]})");
+            yield return new WaitForSeconds(2.2f);
+        }
+        bool _deciding;
 
         readonly HashSet<Jogador> _fell = new HashSet<Jogador>();
         int _cleared;
@@ -357,13 +635,15 @@ namespace Fenda
         IEnumerator Entrar(int world)
         {
             LimparInimigos();
+            LimparSala();
             Portas.Value = 0;
             Sala.Value = -1;
             Fase.Value = Fenda.Fase.Caminho;
+            foreach (Jogador p in Jogador.Todos) p.CoracaoGasto = false;
             MundoRpc(world, int.TryParse(Config.Argument("-semente"), out int seed) ? seed : Random.Range(1, int.MaxValue));
             for (int i = 0; i < Jogador.Todos.Count; i++) Jogador.Todos[i].TeleportRpc(new Vector3(-2.4f + i * 1.6f, 0.1f, 4f + i % 2), 0f);
             yield return new WaitForSeconds(0.7f);
-            AvisoRpc(new FixedString128Bytes(Mundo.Nome), new FixedString128Bytes("Mundo " + world));
+            AvisoRpc(new FixedString128Bytes(Mundo.Nome), new FixedString128Bytes(Fundo.Value > 0 ? $"Mais fundo {Fundo.Value}: tudo aqui ficou mais forte" : "Mundo " + world));
             foreach (Jogador p in Jogador.Todos) if (Random.value < 0.6f || Jogador.Todos.Count == 1) FalaRpc(p, "mundo " + world);
             yield return new WaitForSeconds(0.8f);
         }
@@ -379,6 +659,7 @@ namespace Fenda
             while (true)
             {
                 yield return null;
+                ServerAltar();
                 int inside = 0, alive = 0;
                 foreach (Jogador p in Jogador.Todos) { if (!p.Vivo) continue; alive++; if (room.Dentro(p.transform.position, 2.4f)) inside++; }
                 if (alive == 0) continue;
@@ -412,27 +693,33 @@ namespace Fenda
             // Na Cidade a arma já está forte: cada sala repete a primeira onda no fim.
             int own = waves.GetLength(0), count = own + (world == 2 ? 1 : 0), players = Mathf.Max(1, Jogador.Todos.Count);
             Ondas.Value = (byte)count;
-            Bicho[] kinds = world == 1 ? new[] { Bicho.Esqueleto, Bicho.Besteiro, Bicho.Brutamontes } : new[] { Bicho.Robo, Bicho.Drone, Bicho.Cao };
+            Bicho[] kinds = world == 1 ? new[] { Bicho.Esqueleto, Bicho.Besteiro, Bicho.Brutamontes, Bicho.Barril, Bicho.Espectro } : new[] { Bicho.Robo, Bicho.Drone, Bicho.Cao, Bicho.Mina, Bicho.Antena };
+            bool mini = r == SalaDoMini, invasion = Evento.Value == Fenda.Evento.Invasao;
+            if (mini) Ondas.Value++;
+            _elitesLeft = 1 + r / 2 + (_world - 1) + (Maldita.Value ? 2 : 0) + players / 2;
             float more = 1f + 0.5f * (players - 1);
             int Count(int w, int k)
             {
+                // Kamikazes a partir da segunda sala; suporte a partir da terceira, uma vez por sala.
+                if (k == 3) return r == 0 && _world == 1 ? 0 : Mathf.RoundToInt((w == 0 ? 1 : 2) * more);
+                if (k == 4) return (r >= 2 || _world > 1) && w == Mathf.Min(1, count - 1) ? 1 + (Fundo.Value > 0 ? 1 : 0) : 0;
                 float n = waves[w % own, k] * (k == 2 && world == 1 ? 1f + 0.34f * (players - 1) : more);
                 if (world == 2) n = k == 0 ? n * 0.7f : k == 2 ? n * 3f + (w == 1 ? 2f : 0f) : n;
                 return Mathf.RoundToInt(n);
             }
             int later = 0;
-            for (int w = 0; w < count; w++) for (int k = 0; k < 3; k++) later += Count(w, k);
+            for (int w = 0; w < count; w++) for (int k = 0; k < 5; k++) later += Count(w, k);
             for (int w = 0; w < count; w++)
             {
                 Onda.Value = (byte)(w + 1);
                 var queue = new List<Bicho>();
-                for (int k = 0; k < 3; k++) for (int i = 0; i < Count(w, k); i++) queue.Add(kinds[k]);
+                for (int k = 0; k < 5; k++) for (int i = 0; i < Count(w, k); i++) queue.Add(invasion && Random.value < 0.5f ? DoOutroMundo(kinds[k]) : kinds[k]);
                 for (int i = 0; i < queue.Count; i++) { int j = Random.Range(i, queue.Count); (queue[i], queue[j]) = (queue[j], queue[i]); }
                 while (queue.Count > 0 || _spawning > 0 || InimigosVivos > (w == count - 1 ? 0 : 1))
                 {
                     if (queue.Count > 0 && InimigosVivos + _spawning < 9 + players * 2)
                     {
-                        ServerNasce(queue[0], Ponto(r));
+                        ServerNasce(queue[0], Ponto(r), SortearElite(queue[0], r));
                         queue.RemoveAt(0);
                         later--;
                     }
@@ -441,29 +728,64 @@ namespace Fenda
                     yield return new WaitForSeconds(0.14f);
                 }
             }
+            if (mini)
+            {
+                Onda.Value = Ondas.Value;
+                Vector3 at = Ponto(r);
+                Bicho kind = world == 1 ? Bicho.Carcereiro : Bicho.Compactador;
+                AvisoRpc(new FixedString128Bytes(Inimigo.Tabela[(int)kind].Nome.ToUpper()), new FixedString128Bytes(world == 1 ? "Ele perdeu as chaves. Desconta em vocês." : "O ponto fraco é a caldeira, nas costas."));
+                FxRpc(FxKind.Rift, at + Vector3.up, Vector3.up, 2.5f);
+                yield return new WaitForSeconds(0.9f);
+                ServerNasce(kind, at);
+                while (_spawning > 0 || InimigosVivos > 0) { Restantes.Value = _spawning + InimigosVivos; yield return new WaitForSeconds(0.14f); }
+            }
             Restantes.Value = 0;
             FxRpc(FxKind.Rift, Mundo.Salas[r].Centro, default, 1f);
+        }
+
+        int _elitesLeft;
+
+        static Bicho DoOutroMundo(Bicho b) => b switch
+        {
+            Bicho.Esqueleto => Bicho.Robo, Bicho.Besteiro => Bicho.Drone, Bicho.Brutamontes => Bicho.Cao, Bicho.Barril => Bicho.Mina, Bicho.Espectro => Bicho.Antena,
+            Bicho.Robo => Bicho.Esqueleto, Bicho.Drone => Bicho.Besteiro, Bicho.Cao => Bicho.Esqueleto, Bicho.Mina => Bicho.Barril, Bicho.Antena => Bicho.Espectro, _ => b
+        };
+
+        Elite SortearElite(Bicho kind, int r)
+        {
+            if (kind is Bicho.Barril or Bicho.Mina or Bicho.Espectro or Bicho.Antena || _elitesLeft <= 0) return Elite.Nenhum;
+            float chance = (_world == 1 && r == 0 ? 0f : 0.05f + 0.015f * r) + 0.05f * (_world - 1) + 0.05f * Perigo.Value + (Maldita.Value ? 0.25f : 0f);
+            if (Config.Flag("-elites")) chance = 1f;
+            if (Random.value > chance) return Elite.Nenhum;
+            _elitesLeft--;
+            var pick = (Elite)Random.Range(1, (int)Elite.Total);
+            return kind == Bicho.Drone && pick is Elite.Eletrico or Elite.Gigante ? Elite.Veloz : pick;
         }
 
         int _spawning;
 
         /// <summary>Abre uma fendinha e, logo depois, o inimigo sai dela.</summary>
-        public void ServerNasce(Bicho kind, Vector3 at)
+        public void ServerNasce(Bicho kind, Vector3 at, Elite elite = Elite.Nenhum)
         {
             at = NavMesh.SamplePosition(at, out NavMeshHit hit, 5f, NavMesh.AllAreas) ? hit.position : at;
             FxRpc(Mundo.Qual == 2 ? FxKind.MachineSpawn : FxKind.Spawn, at, Vector3.up, 1f);
             _spawning++;
-            StartCoroutine(Born(kind, at));
+            StartCoroutine(Born(kind, at, elite));
         }
 
-        IEnumerator Born(Bicho kind, Vector3 at)
+        /// <summary>Peso do mundo, da profundidade, da dificuldade e da maldição.</summary>
+        float VidaVezes => (Tema(_world) == 2 ? 2.6f : 1f) * Mathf.Pow(2.6f, Fundo.Value) * Perigos.Vida[Perigo.Value] * (Maldita.Value ? 1.3f : 1f);
+        float DanoVezes => (Tema(_world) == 2 ? 1.5f : 1f) * (1f + 0.45f * Fundo.Value) * Perigos.Dano[Perigo.Value] * (Maldita.Value ? 1.15f : 1f);
+
+        IEnumerator Born(Bicho kind, Vector3 at, Elite elite)
         {
             yield return new WaitForSeconds(0.75f);
             _spawning--;
             if (Fase.Value != Fenda.Fase.Luta) yield break;
             int players = Mathf.Max(1, Jogador.Todos.Count);
-            float hp = (_world == 2 ? 2f : 1f) * (1f + 0.3f * (players - 1)) * (1f + Mathf.Max(0, Sala.Value) * 0.09f);
-            Inimigo.Criar(kind, at, hp, (_world == 2 ? 1.3f : 1f) * (1f + 0.08f * (players - 1)));
+            bool mini = kind is Bicho.Carcereiro or Bicho.Compactador;
+            float hp = VidaVezes * (1f + (mini ? 0.75f : 0.3f) * (players - 1)) * (1f + Mathf.Max(0, Sala.Value) * 0.11f);
+            Inimigo.Criar(kind, at, hp, DanoVezes * (1f + 0.08f * (players - 1)), elite);
         }
 
         static bool Alcanca(Vector3 from, Vector3 to)
@@ -477,7 +799,7 @@ namespace Fenda
         {
             foreach (Inimigo e in Inimigo.Todos.ToArray())
             {
-                if (e.Chefe || !e.Vivo || Time.time - Mathf.Max(e.UltimoGolpe, e.Nasceu) < 22f) continue;
+                if (e.Grande || !e.Vivo || Time.time - Mathf.Max(e.UltimoGolpe, e.Nasceu) < 22f) continue;
                 Vector3 to = Ponto(r);
                 Debug.Log($"[RUN] {e.Kind} encalhado em {e.transform.position}, movido para {to}");
                 FxRpc(FxKind.Spawn, to, Vector3.up, 1f);
@@ -507,7 +829,7 @@ namespace Fenda
             FxRpc(FxKind.Rift, at, Vector3.up, 3f);
             yield return new WaitForSeconds(1.4f);
             int players = Mathf.Max(1, Jogador.Todos.Count);
-            Inimigo boss = Inimigo.Criar(world == 1 ? Bicho.Rei : Bicho.Guindaste, at, (world == 1 ? 1.25f : 1.4f) * (1f + 0.8f * (players - 1)), 1f + 0.1f * (players - 1));
+            Inimigo boss = Inimigo.Criar(world == 1 ? Bicho.Rei : Bicho.Guindaste, at, (world == 1 ? 2.2f : 2.7f) * Mathf.Pow(2.6f, Fundo.Value) * Perigos.Vida[Perigo.Value] * (1f + 0.8f * (players - 1)), (world == 1 ? 1.1f : 1.25f) * (1f + 0.1f * (players - 1)) * (1f + 0.45f * Fundo.Value) * Perigos.Dano[Perigo.Value]);
             Debug.Log($"[RUN] chefe {boss.Kind} vida {boss.MaxHp:0}");
             AvisoRpc(new FixedString128Bytes(boss.Dados.Nome.ToUpper()), new FixedString128Bytes(world == 1 ? "Ele perdeu a cabeça. Literalmente." : "Mire nas juntas que brilham."));
             FxRpc(world == 1 ? FxKind.Spawn : FxKind.MachineSpawn, at, Vector3.up, 4f);
@@ -517,21 +839,72 @@ namespace Fenda
             Restantes.Value = 0;
         }
 
-        public void ServerMorreu(Inimigo e) { }
+        public void ServerMorreu(Inimigo e, Jogador by, bool weak)
+        {
+            int value = e.Chefe ? 0 : e.MiniChefe ? 45 : e.Kind switch { Bicho.Brutamontes => 7, Bicho.Espectro or Bicho.Antena => 6, Bicho.Barril or Bicho.Mina => 1, _ => 2 };
+            if (e.Elite != Elite.Nenhum) value = value * 2 + 3;
+            if (Evento.Value == Fenda.Evento.Frenesi) value *= 2;
+            if (value > 0)
+            {
+                foreach (Jogador p in Jogador.Todos) p.ServerCacos(value);
+                FxRpc(FxKind.Cacos, e.Centro, default, value);
+            }
+            if (weak && Desafio.Value == Fenda.Desafio.PontoFraco && DesafioFim.Value == 0)
+            {
+                DesafioConta.Value = Mathf.Max(0, DesafioConta.Value - 1);
+                if (DesafioConta.Value == 0) Cumpre();
+            }
+            if (!e.Bomba && e.Elite != Elite.Explosivo) return;
+            // Kamikaze machuca os dois lados na hora; o elite explosivo avisa antes.
+            Vector3 at = Mundo.NoChao(e.transform.position) + Vector3.up * 0.4f;
+            bool bomb = e.Bomba;
+            float radius = bomb ? Kamikaze.Raio : 3.4f, damage = (bomb ? Inimigo.Tabela[(int)e.Kind].Damage : 20f) * e.DanoVezes, hurt = (bomb ? 105f : 60f) * VidaVezes, wait = bomb ? 0.06f : 0.9f;
+            if (!bomb) AvisoAreaRpc(at, radius, wait);
+            Depois(wait, () =>
+            {
+                Combate.Explodir(by, at, radius + (bomb ? 0.8f : 0f), hurt, FxKind.Explosion, true);
+                foreach (Jogador p in Jogador.Todos.ToArray())
+                {
+                    float d = Vector3.Distance(p.Peito, at);
+                    if (d < radius) p.ServerHit(damage * Mathf.Lerp(1f, 0.45f, d / radius), at, null, true, (p.transform.position - at).normalized * 6f);
+                }
+            });
+        }
+
+        [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
+        void AvisoAreaRpc(Vector3 at, float radius, float seconds)
+        {
+            Fx.Warn(at - Vector3.up * 0.35f, radius, seconds, new Color(1f, 0.45f, 0.1f));
+            Sfx.At(at, ProceduralAudio.Hiss(), 0.6f, 35f, 1.4f);
+        }
 
         // ---------- recompensas ----------
 
-        IEnumerator Premiar()
+        Melhoria[] OfertarReliquias(Jogador p)
+        {
+            List<Melhoria> all = Dados.ReliquiasNovas(p.Ficha);
+            var offer = new Melhoria[3];
+            for (int i = 0; i < 3; i++) offer[i] = i < all.Count ? all[i] : Dados.Gerais[Random.Range(0, Dados.Gerais.Length)];
+            return offer;
+        }
+
+        IEnumerator Premiar(Func<Jogador, Melhoria[]> make, bool step)
         {
             _offers.Clear();
             foreach (Jogador p in Jogador.Todos)
             {
-                Melhoria[] offer = Ofertar(p, _rewards);
+                Melhoria[] offer = make(p);
+                if (step && offer.Length == 3 && p.Ficha.Tem(Melhoria.Dado))
+                {
+                    Melhoria more;
+                    do more = Dados.Gerais[Random.Range(0, Dados.Gerais.Length)]; while (Array.IndexOf(offer, more) >= 0);
+                    offer = new[] { offer[0], offer[1], offer[2], more };
+                }
                 _offers[p.OwnerClientId] = offer;
                 p.Escolhendo.Value = true;
                 OfertaRpc(Array.ConvertAll(offer, m => (byte)m), RpcTarget.Single(p.OwnerClientId, RpcTargetUse.Temp));
             }
-            _rewards++;
+            if (step) _rewards++;
             Fase.Value = Fenda.Fase.Recompensa;
             float until = Time.time + 60f;
             Prazo.Value = 60f;
@@ -629,7 +1002,7 @@ namespace Fenda
 
         public void ServerVoto(Jogador p, int card)
         {
-            if (Fase.Value != Fenda.Fase.Votacao || card < 0 || card > 2) return;
+            if (Fase.Value != Fenda.Fase.Votacao || card < 0 || card > (_deciding ? 1 : 2)) return;
             _votes[p.OwnerClientId] = card;
             int[] t = Tally();
             VotosRpc(t[0], t[1], t[2], -1);
@@ -650,8 +1023,9 @@ namespace Fenda
             _spawning = 0;
             _loseAt = -1f;
             Vitoria.Value = won;
-            if (won) foreach (Jogador p in Jogador.Todos) p.ServerPontos(Pontuacao.Vitoria + Pontuacao.Pressa(Tempo.Value));
             Registra(won);
+            LimparSala();
+            Maldita.Value = false;
             foreach (Jogador p in Jogador.Todos) p.Escolhendo.Value = false;
             LimparInimigos();
             Engenho.LimparTudo();
@@ -673,7 +1047,9 @@ namespace Fenda
             _spawning = 0;
             LimparInimigos();
             Engenho.LimparTudo();
-            Portas.Value = 0; Sala.Value = -1; Bencaos.Value = 0; Duplas.Value = 0; Restantes.Value = 0;
+            Portas.Value = 0; Sala.Value = -1; Bencaos.Value = 0; Duplas.Value = 0; Restantes.Value = 0; Fundo.Value = 0;
+            LimparSala();
+            Maldita.Value = false;
             MundoRpc(0, 0);
             for (int i = 0; i < Jogador.Todos.Count; i++)
             {
@@ -705,9 +1081,8 @@ namespace Fenda
         public void DebugPular()
         {
             if (!Correndo) { DebugIr(1, 0); return; }
-            int room = Mathf.Max(0, Sala.Value) + 1, world = Mathf.Max(1, Mundo.Qual);
+            int room = Mathf.Max(0, Sala.Value) + 1, world = Mathf.Max(1, _world);
             if (room > Mundo.SalasPorMundo) { room = 0; world++; }
-            if (world > 2) { Terminar(true); return; }
             DebugIr(world, room);
         }
 

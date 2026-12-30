@@ -68,7 +68,7 @@ namespace Fenda
             {
                 s_ahead = true;
                 for (int i = 0; i < 3; i++) Ambience(i);
-                Music(1); Music(2);
+                MusicMenu(); Music(1); Music(2); MusicBoss();
                 s_ahead = false;
             });
         }

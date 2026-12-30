@@ -8,7 +8,7 @@ namespace Fenda
     public enum Estado : byte { Vivo, Caido, Morto }
 
     [System.Flags]
-    public enum Pose : byte { Chao = 1, Bloqueando = 2, Esquivando = 4, Usando = 8, Carregando = 16, Investindo = 32, Mirando = 64 }
+    public enum Pose : byte { Chao = 1, Bloqueando = 2, Esquivando = 4, Usando = 8, Carregando = 16, Investindo = 32, Mirando = 64, Deslizando = 128 }
 
     /// <summary>
     /// Um jogador. O dono anda e mira no próprio computador e manda a posição; vida, dano, quedas e melhorias são do host.
@@ -32,6 +32,8 @@ namespace Fenda
         public readonly NetworkVariable<byte> Chances = new NetworkVariable<byte>();
         public readonly NetworkVariable<bool> Escolhendo = new NetworkVariable<bool>();
         public readonly NetworkVariable<int> Pontos = new NetworkVariable<int>();
+        /// <summary>Cacos da Fenda: o dinheiro da run, gasto no mercador.</summary>
+        public readonly NetworkVariable<int> Cacos = new NetworkVariable<int>();
         /// <summary>Abates seguidos, um logo depois do outro.</summary>
         public readonly NetworkVariable<byte> Combo = new NetworkVariable<byte>();
         public float ComboDesde { get; private set; }
@@ -63,7 +65,9 @@ namespace Fenda
         public float Pitch { get; private set; }
         public Pose Flags { get; private set; } = Pose.Chao;
         public Vector3 Velocidade { get; private set; }
-        public Vector3 Olho => transform.position + Vector3.up * (IsOwner && _move != null ? _move.EyeHeight : 1.66f);
+        public Vector3 Olho => transform.position + Vector3.up * (IsOwner && _move != null ? _move.EyeHeight : Has(Pose.Deslizando) ? 0.9f : 1.66f);
+        /// <summary>Altura do topo do corpo: deslizando, os tiros passam por cima.</summary>
+        public float Topo => Has(Pose.Deslizando) ? 0.75f : 1.6f;
         public Vector3 Peito => transform.position + Vector3.up * (Vivo ? 1.1f : 0.4f);
         public Vector3 Mira => Quaternion.Euler(-Pitch, Yaw, 0f) * Vector3.forward;
         public Vector3 Frente => Quaternion.Euler(0f, Yaw, 0f) * Vector3.forward;
@@ -99,8 +103,11 @@ namespace Fenda
             ClasseNet.OnValueChanged += (_, _) => Rebuild();
             Escolhas.OnListChanged += _ => Rebuild();
             EstadoNet.OnValueChanged += OnState;
-            Combo.OnValueChanged += (_, _) => ComboDesde = Time.time;
+            Combo.OnValueChanged += (_, now) => { ComboDesde = Time.time; if (IsOwner) { Hud.Locutor(now); if (now > 0) Conquistas.Combo(now); } };
             Pontos.OnValueChanged += (before, now) => { if (IsOwner && now > before) Hud.Ganhou(now - before); };
+            Cacos.OnValueChanged += (before, now) => { if (IsOwner && now > before) Hud.Achou(now - before); };
+            Escolhas.OnListChanged += change => { if (IsOwner && change.Type == NetworkListEvent<byte>.EventType.Add) Conquistas.Pegou((Melhoria)change.Value, Ficha); };
+            Abates.OnValueChanged += (before, now) => { if (IsOwner && now > before) Conquistas.Abates(now - before); };
             Hp.OnValueChanged += (before, now) => { if (IsOwner && now < before - 0.5f) Hurt(before - now); };
             if (IsOwner)
             {
@@ -214,11 +221,23 @@ namespace Fenda
 
             Comando moving = frozen ? new Comando() : cmd;
             float scale = Arma != null ? Arma.MoveScale : 1f;
+            if (Ficha.Tem(Melhoria.Adrenalina) && Combo.Value > 0 && Time.time - ComboDesde < 3f) scale *= 1.25f;
             if (_move.Simulate(moving, Ficha, scale, dt))
             {
                 Sfx.Flat(ProceduralAudio.Dash(), 0.5f);
                 DashRpc();
+                Fez |= Licao.Esquivar;
             }
+            if (_move.SlideStarted) { Sfx.Flat(ProceduralAudio.Slide(), 0.55f); Fez |= Licao.Deslizar; }
+            if (_move.TakeSlam(out float force) && Classe != Classe.Nenhuma)
+            {
+                AtacarRpc(new Golpe { Tipo = Ataque.Pancada, Origem = Olho, Direcao = Frente, Fim = transform.position + Vector3.up * 0.1f, Carga = force });
+                Fx.Shake(0.45f + force * 0.5f);
+                Fez |= Licao.Pancada;
+            }
+            else if (_move.Slamming) Fez |= Licao.Pancada;
+            if (cmd.Move.sqrMagnitude > 0.2f) Fez |= Licao.Andar;
+            if (cmd.Jump) Fez |= Licao.Pular;
             if (transform.position.y < -25f) _move.Teleport(Partida.Atual != null ? Partida.Atual.PontoSeguro() : Vector3.up * 2f);
             Velocidade = _move.Velocity;
             if (_move.Footstep(dt)) Sfx.Step(Mundo.Piso, transform.position, 0.22f);
@@ -228,6 +247,7 @@ namespace Fenda
             if (_move.Dashing) flags |= Pose.Esquivando;
             if (cmd.Use) flags |= Pose.Usando;
             if (aimHeld) flags |= Pose.Mirando;
+            if (_move.Sliding) flags |= Pose.Deslizando;
             if (Arma != null && !frozen) flags |= Arma.Flags;
             Flags = flags;
 
@@ -256,7 +276,9 @@ namespace Fenda
             Transform cam = Cam.transform;
             float fov = Config.Current.VerticalFov;
             if (Has(Pose.Mirando)) fov *= 0.72f;
-            if (_move.Dashing || Has(Pose.Investindo)) fov *= 1.1f;
+            if (_move.Dashing || Has(Pose.Investindo) || _move.Slamming) fov *= 1.1f;
+            else if (_move.Sliding) fov *= 1.06f;
+            _tilt = Mathf.Lerp(_tilt, _move.Sliding ? 5f : 0f, 1f - Mathf.Exp(-12f * dt));
             Cam.fieldOfView = Mathf.Lerp(Cam.fieldOfView, fov, 1f - Mathf.Exp(-14f * dt));
 
             if (EstadoNet.Value == Estado.Morto)
@@ -275,8 +297,14 @@ namespace Fenda
                 cam.localRotation = Quaternion.Euler(-Pitch, 0f, 18f);
                 return;
             }
-            cam.localRotation = Quaternion.Euler(-Pitch, 0f, 0f) * Quaternion.Euler(Fx.ShakeAngles);
+            cam.localRotation = Quaternion.Euler(-Pitch, 0f, _tilt) * Quaternion.Euler(Fx.ShakeAngles);
         }
+        float _tilt;
+
+        /// <summary>O que a pessoa já fez na sala de espera: o quadro de treino risca um por um.</summary>
+        [System.Flags]
+        public enum Licao { Andar = 1, Pular = 2, Esquivar = 4, Deslizar = 8, Pancada = 16, Tudo = 31 }
+        public Licao Fez { get; private set; }
 
         [Rpc(SendTo.NotMe, Delivery = RpcDelivery.Unreliable, InvokePermission = RpcInvokePermission.Owner)]
         void PoseRpc(Vector3 position, float yaw, float pitch, Pose flags)
@@ -311,10 +339,32 @@ namespace Fenda
         {
             if (_boneco == null || !_boneco.gameObject.activeSelf) return;
             Vector3 flat = Velocidade; flat.y = 0f;
-            _boneco.Walk(Vivo ? flat.magnitude : 0f, Has(Pose.Chao));
+            bool slide = Has(Pose.Deslizando) && Vivo;
+            _boneco.Walk(Vivo && !slide ? flat.magnitude : 0f, Has(Pose.Chao));
+            _lean = Mathf.MoveTowards(_lean, slide ? 1f : 0f, Time.deltaTime * 7f);
+            _boneco.transform.SetLocalPositionAndRotation(new Vector3(0f, 0f, _lean * 0.55f), Quaternion.Euler(-58f * _lean, 0f, 0f));
+            if (slide && Time.time > _nextDust) { _nextDust = Time.time + 0.04f; Fx.Dust(transform.position, Vector3.up, new Color(0.7f, 0.65f, 0.6f, 0.4f), 2, 0.5f, 0.7f); Fx.Sparks(transform.position, -Velocidade.normalized + Vector3.up * 0.4f, Fx.Gold, 2, 0.7f); }
+            Lanterna();
             if (_armaDeFora == null || !Vivo) return;
             _armaDeFora.Follow(_boneco, transform.rotation, Pitch, Has(Pose.Bloqueando) || Has(Pose.Investindo));
             _armaDeFora.Idle();
+        }
+
+        float _lean, _nextDust;
+        Light _lamp;
+
+        /// <summary>No apagão cada um vira a própria lanterna.</summary>
+        void Lanterna()
+        {
+            float power = Vivo ? Mundo.Penumbra * 6f : 0f;
+            if (_lamp == null)
+            {
+                if (power <= 0.1f) return;
+                _lamp = Kit.Group(transform, "Lanterna", new Vector3(0f, 3f, -0.5f)).gameObject.AddComponent<Light>();
+                _lamp.range = 15f; _lamp.shadows = LightShadows.None; _lamp.color = Color.Lerp(Cor, Color.white, 0.55f);
+            }
+            _lamp.enabled = power > 0.1f;
+            _lamp.intensity = power;
         }
 
         [Rpc(SendTo.NotMe, InvokePermission = RpcInvokePermission.Owner)]
@@ -356,6 +406,14 @@ namespace Fenda
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         public void VotarRpc(int card) => Partida.Atual?.ServerVoto(this, card);
 
+        /// <summary>No mercador: 0 a 2 compram a carta, 3 cura, 4 troca as cartas, 5 vai embora.</summary>
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        public void ComprarRpc(int slot) => Partida.Atual?.ServerCompra(this, slot);
+
+        /// <summary>Ficou preso no cenário: volta para a entrada da sala.</summary>
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        public void DestravarRpc() => Partida.Atual?.ServerDestravar(this);
+
         [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Owner)]
         public void FalarRpc(FixedString512Bytes text) => Falas.Mostrar(this, text.ToString());
     }
@@ -378,6 +436,9 @@ namespace Fenda
             Pontos.Value = 0;
             Combo.Value = 0;
             DanoTotal.Value = 0f;
+            Cacos.Value = 0;
+            Neve = 0;
+            CoracaoGasto = false;
             Chances.Value = 1;
             Levantando.Value = 0f;
         }
@@ -389,11 +450,42 @@ namespace Fenda
             _dirty = true;
             float gain = Ficha.MaxHp - before;
             if (gain > 0f && Vivo) Hp.Value += gain;
+            else if (gain < 0f && Vivo) Hp.Value = Mathf.Min(Hp.Value, Ficha.MaxHp);
         }
 
         public void ServerHeal(float amount)
         {
-            if (Vivo && amount > 0f) Hp.Value = Mathf.Min(Ficha.MaxHp, Hp.Value + amount);
+            if (!Vivo || amount <= 0f) return;
+            float top = Ficha.MaxHp * (Ficha.Tem(Melhoria.Sobra) ? 1.4f : 1f);
+            if (Hp.Value < top) Hp.Value = Mathf.Min(top, Hp.Value + amount);
+        }
+
+        public void ServerCacos(int amount)
+        {
+            if (amount > 0 && Ficha.Tem(Melhoria.DedoLeve)) amount = Mathf.CeilToInt(amount * 1.5f);
+            Cacos.Value = Mathf.Max(0, Cacos.Value + amount);
+        }
+
+        /// <summary>Bola de neve: abates desta sala. Segundo coração: já salvou neste mundo.</summary>
+        public int Neve { get; set; }
+        public bool CoracaoGasto { get; set; }
+        float _nextMirror, _nextBolt, _nextEmber;
+
+        /// <summary>Relíquias que agem sozinhas.</summary>
+        void ServerReliquias()
+        {
+            if (!Vivo || Partida.Atual == null || Partida.Atual.Fase.Value != Fase.Luta) return;
+            Ficha f = Ficha;
+            if (f.Tem(Melhoria.Brasa) && Has(Pose.Esquivando) && Time.time > _nextEmber)
+            {
+                _nextEmber = Time.time + 0.06f;
+                Combate.Pool(this, Mundo.NoChao(transform.position), 1.7f, 22f * f.Damage, 3f, Chao.Fogo);
+            }
+            if (f.Tem(Melhoria.ParaRaios) && Time.time > _nextBolt)
+            {
+                _nextBolt = Time.time + 3.5f;
+                Combate.Pula(this, Peito + Vector3.up, null, 3, 15f, 42f * f.Damage);
+            }
         }
 
         /// <returns>Verdadeiro se o golpe pegou (ou foi bloqueado).</returns>
@@ -406,11 +498,28 @@ namespace Fenda
             else if (Has(Pose.Bloqueando) && front) return Block(damage, from, source, heavy);
             else if (ProtegidoPor(from) is Jogador wall) { damage *= 0.3f; Partida.Atual.FxRpc(FxKind.Block, wall.Peito + wall.Frente, wall.Frente, 1f); }
             damage *= Ficha.Couro;
+            if (Partida.Atual.Evento.Value == Evento.Vidro) damage *= 1.5f;
+            Partida.Atual.ServerApanhou(this);
+            if (source != null && source.Vivo) source.ServerMordeu();
             if (Todos.Count == 1) damage *= 0.75f; // sozinho ninguém divide a atenção dos inimigos
             if (Imortal) return true;
             Hp.Value = Mathf.Max(0f, Hp.Value - damage);
             if (push != default) PushRpc(push);
+            if (Hp.Value <= 0f && Ficha.Tem(Melhoria.Coracao) && !CoracaoGasto)
+            {
+                CoracaoGasto = true;
+                Hp.Value = Ficha.MaxHp * 0.4f;
+                Invulneravel = Time.time + 2f;
+                Partida.Atual.FxRpc(FxKind.Revive, transform.position, Vector3.up, 1f);
+                Combate.Onda(this, transform.position, 7f, 80f, 13f, FxKind.EnergyShock, 1.2f);
+                return true;
+            }
             if (Hp.Value <= 0f) ServerDown();
+            else if (Ficha.Tem(Melhoria.Espelho) && Time.time > _nextMirror)
+            {
+                _nextMirror = Time.time + 1.2f;
+                Combate.Onda(this, transform.position, 5f, 55f, 9f, FxKind.EnergyShock);
+            }
             return true;
         }
 
@@ -474,6 +583,7 @@ namespace Fenda
         {
             if (IsOwner && Has(Pose.Bloqueando) != _hostWasBlocking) { _hostWasBlocking = !_hostWasBlocking; if (_hostWasBlocking) _blockSince = Time.time; }
             if (Combo.Value > 0 && Time.time > _comboUntil) Combo.Value = 0;
+            ServerReliquias();
             if (EstadoNet.Value != Estado.Caido || Partida.Atual == null) return;
             Jogador helper = Todos.Find(p => p != this && p.Vivo && p.Has(Pose.Usando) && Vector3.Distance(p.transform.position, transform.position) < 2.8f);
             bool alone = Todos.Count == 1 && Chances.Value > 0 && Has(Pose.Usando);
@@ -499,14 +609,15 @@ namespace Fenda
 
         // ---------- pontos ----------
 
-        public void ServerPontos(int amount) => Pontos.Value = Mathf.Max(0, Pontos.Value + amount);
+        public void ServerPontos(int amount) => Pontos.Value = Mathf.Max(0, Pontos.Value + (amount > 0 && Partida.Atual != null ? Mathf.RoundToInt(amount * Perigos.Pontos[Partida.Atual.Perigo.Value]) : amount));
 
         public void ServerAbate(Inimigo dead, bool weak)
         {
             if (Combo.Value < 250) Combo.Value++;
+            Neve++;
             _comboUntil = Time.time + Pontuacao.ComboSegundos;
             // Chefe é do grupo todo: a Partida paga igual para cada um.
-            if (!dead.Chefe) ServerPontos(Mathf.RoundToInt((Pontuacao.Valor(dead.Kind) + (weak ? Pontuacao.PontoFraco : 0)) * Pontuacao.Vezes(Combo.Value)));
+            if (!dead.Chefe) ServerPontos(Mathf.RoundToInt((Pontuacao.Valor(dead.Kind) + (weak ? Pontuacao.PontoFraco : 0)) * (dead.Elite != Elite.Nenhum ? 3f : 1f) * Pontuacao.Vezes(Combo.Value)));
         }
 
         /// <summary>Quem entra e o host trocam os rankings, então a turma toda passa a ver os mesmos recordes.</summary>

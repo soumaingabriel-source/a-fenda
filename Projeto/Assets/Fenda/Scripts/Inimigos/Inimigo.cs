@@ -6,7 +6,7 @@ using UnityEngine.AI;
 
 namespace Fenda
 {
-    public enum Bicho : byte { Esqueleto, Besteiro, Brutamontes, Rei, Robo, Drone, Cao, Guindaste, Total }
+    public enum Bicho : byte { Esqueleto, Besteiro, Brutamontes, Rei, Robo, Drone, Cao, Guindaste, Barril, Mina, Espectro, Antena, Carcereiro, Compactador, Total }
 
     /// <summary>Parte do corpo que recebe golpe. As fracas valem mais.</summary>
     public sealed class Alvo : MonoBehaviour
@@ -17,7 +17,7 @@ namespace Fenda
     }
 
     [System.Flags]
-    public enum Mal : byte { Sangue = 1, Veneno = 2, Fogo = 4, Marca = 8, Preso = 16, Tonto = 32, Furia = 64 }
+    public enum Mal : byte { Sangue = 1, Veneno = 2, Fogo = 4, Marca = 8, Preso = 16, Tonto = 32, Furia = 64, Escudo = 128 }
 
     /// <summary>Um inimigo. O host pensa, anda e decide o dano; os outros computadores só desenham.</summary>
     public sealed class Inimigo : NetworkBehaviour
@@ -38,7 +38,13 @@ namespace Fenda
             new Info("Robô de patrulha", "robo", 105f, 4.2f, 0.5f, 1.9f, 8f),
             new Info("Drone", "drone", 62f, 5.8f, 0.5f, 0.8f, 19f),
             new Info("Cão mecânico", "cao", 68f, 8.6f, 0.5f, 1f, 12f),
-            new Info("O Guindaste", "guindaste", 8200f, 1.6f, 2.4f, 9f, 27f)
+            new Info("O Guindaste", "guindaste", 8200f, 1.6f, 2.4f, 9f, 27f),
+            new Info("Barril com pernas", "barril", 42f, 7.4f, 0.5f, 1.3f, 26f),
+            new Info("Mina rolante", "mina", 46f, 8.2f, 0.5f, 1f, 24f),
+            new Info("Espectro", "espectro", 95f, 3.6f, 0.45f, 2.1f, 11f),
+            new Info("Antena", "antena", 90f, 3.4f, 0.45f, 2.4f, 9f),
+            new Info("O Carcereiro", "carcereiro", 1300f, 3.9f, 0.9f, 3f, 26f),
+            new Info("O Compactador", "compactador", 1500f, 3.2f, 1.5f, 2.8f, 22f)
         };
 
         public static readonly List<Inimigo> Todos = new List<Inimigo>();
@@ -48,16 +54,26 @@ namespace Fenda
         public readonly NetworkVariable<Mal> Males = new NetworkVariable<Mal>();
         float _maxHp = 1f, _damageScale = 1f;
         Bicho _kind;
+        Elite _elite;
+        public Elite Elite => _elite;
+        public bool MiniChefe => _kind is Bicho.Carcereiro or Bicho.Compactador;
+        /// <summary>Chefe ou minichefe: tem barra própria e não morre de truque.</summary>
+        public bool Grande => Chefe || MiniChefe;
+        /// <summary>Corre até você e explode.</summary>
+        public bool Bomba => _kind is Bicho.Barril or Bicho.Mina;
+        public bool Suporte => _kind is Bicho.Espectro or Bicho.Antena;
+        public float Escala => _elite == Elite.Gigante ? 1.4f : 1f;
+        public string NomeInteiro => _elite == Elite.Nenhum ? Dados.Nome : Dados.Nome + " " + Elites.Nome[(int)_elite];
 
         public readonly List<Alvo> Zonas = new List<Alvo>();
         public Bicho Kind => _kind;
         public Info Dados => Tabela[(int)_kind];
         public bool Chefe => _kind == Bicho.Rei || _kind == Bicho.Guindaste;
         public float MaxHp => _maxHp;
-        public float Raio => Dados.Radius;
+        public float Raio => Dados.Radius * Escala;
         public bool Vivo => IsSpawned && !_dying && Hp.Value > 0f;
-        public Vector3 Centro => transform.position + Vector3.up * (_kind == Bicho.Drone ? 0f : _kind == Bicho.Guindaste ? 3f : Dados.Height * 0.55f);
-        public Vector3 Topo => transform.position + Vector3.up * (_kind == Bicho.Drone ? 0.6f : Dados.Height + 0.25f);
+        public Vector3 Centro => transform.position + Vector3.up * (_kind == Bicho.Drone ? 0f : _kind == Bicho.Guindaste ? 3f : Dados.Height * 0.55f * Escala);
+        public Vector3 Topo => transform.position + Vector3.up * (_kind == Bicho.Drone ? 0.6f : Dados.Height * Escala + 0.25f);
         public float DanoVezes => _damageScale;
         public float UltimoGolpe { get; private set; } = -10f;
         public float Nasceu { get; private set; }
@@ -77,13 +93,15 @@ namespace Fenda
         public static Inimigo Achar(ulong id) => Ids.TryGetValue(id, out Inimigo e) && e != null ? e : null;
 
         /// <summary>Só no host.</summary>
-        public static Inimigo Criar(Bicho kind, Vector3 at, float hpScale, float damageScale)
+        public static Inimigo Criar(Bicho kind, Vector3 at, float hpScale, float damageScale, Elite elite = Elite.Nenhum)
         {
             if (NavMesh.SamplePosition(at, out NavMeshHit hit, 6f, NavMesh.AllAreas)) at = hit.position;
             Inimigo e = Instantiate(Partida.Atual.InimigoPrefab, at, Quaternion.Euler(0f, 180f, 0f)).GetComponent<Inimigo>();
             e._kind = kind;
             e._maxHp = Tabela[(int)kind].Hp * hpScale;
             e._damageScale = damageScale;
+            e._elite = elite;
+            if (elite != Elite.Nenhum) { e._maxHp *= elite == Elite.Gigante ? 3f : 2f; e._damageScale *= elite == Elite.Gigante ? 1.35f : 1.1f; }
             e.GetComponent<NetworkObject>().Spawn(true);
             return e;
         }
@@ -92,6 +110,7 @@ namespace Fenda
         {
             serializer.SerializeValue(ref _kind);
             serializer.SerializeValue(ref _maxHp);
+            serializer.SerializeValue(ref _elite);
             base.OnSynchronize(ref serializer);
         }
 
@@ -103,7 +122,10 @@ namespace Fenda
             gameObject.layer = Camadas.Inimigo;
             _lastPosition = transform.position;
             Corpo = CorpoInimigo.Criar(this);
+            Corpo.Vestir(_elite);
+            if (Escala != 1f) transform.localScale = Vector3.one * Escala;
             if (!IsServer) return;
+            _nextShock = Time.time + 3f;
             Hp.Value = _maxHp;
             Agent = gameObject.AddComponent<NavMeshAgent>();
             Agent.speed = Dados.Speed;
@@ -160,9 +182,10 @@ namespace Fenda
                 _push *= Mathf.Exp(-6f * dt);
             }
             float slow = Time.time < _trapUntil ? 0.35f : 1f;
-            Agent.speed = Dados.Speed * slow * Cerebro.Pressa;
+            Agent.speed = Dados.Speed * slow * Cerebro.Pressa * Ritmo;
             if (Parado && Agent.isOnNavMesh) Agent.velocity = Vector3.zero;
             Cerebro.Tick(dt, Parado);
+            Eletrico();
 
             if (Time.time < _nextTick) return;
             _nextTick = Time.time + 0.4f;
@@ -182,8 +205,49 @@ namespace Fenda
             if (Time.time < _trapUntil) now |= Mal.Preso;
             if (Time.time < _stunUntil) now |= Mal.Tonto;
             if (Cerebro.Furia) now |= Mal.Furia;
+            if (Protegido) now |= Mal.Escudo;
             if (Males.Value != now) Males.Value = now;
         }
+
+        // ---------- elites e suporte ----------
+
+        float _shieldUntil, _nextShock;
+        public bool Protegido => Time.time < _shieldUntil;
+        /// <summary>Quanto mais rápido ele anda e ataca: elite veloz e sala em frenesi.</summary>
+        public float Ritmo => (_elite == Elite.Veloz ? 1.45f : 1f) * (Partida.Atual.Evento.Value == Evento.Frenesi && !Grande ? 1.3f : 1f);
+
+        public void Proteger(float seconds) => _shieldUntil = Mathf.Max(_shieldUntil, Time.time + seconds);
+        public void Curar(float amount) { if (Vivo) Hp.Value = Mathf.Min(_maxHp, Hp.Value + amount); }
+
+        /// <summary>Acertou um jogador: o vampiro se cura.</summary>
+        public void ServerMordeu()
+        {
+            if (_elite != Elite.Vampiro) return;
+            Curar(_maxHp * 0.2f);
+            Partida.Atual.FxRpc(FxKind.Heal, Centro, default, 1f);
+        }
+
+        void Eletrico()
+        {
+            if (_elite != Elite.Eletrico || Time.time < _nextShock || Parado) return;
+            _nextShock = Time.time + Random.Range(4f, 5.5f);
+            Vector3 at = Mundo.NoChao(transform.position);
+            const float radius = 3.6f, seconds = 1f;
+            float damage = 14f * _damageScale;
+            AvisoRpc(Ato.Choque, at, Vector3.one * radius, seconds);
+            Partida.Atual.Depois(seconds, () =>
+            {
+                Partida.Atual.FxRpc(FxKind.EnergyShock, at, default, radius);
+                foreach (Jogador p in Jogador.Todos.ToArray())
+                {
+                    Vector3 to = p.transform.position - at;
+                    if (new Vector2(to.x, to.z).magnitude < radius + 0.3f && Mathf.Abs(to.y) < 1.4f) p.ServerHit(damage, at, null, true);
+                }
+            });
+        }
+
+        /// <summary>Kamikaze chegou a hora: morre estourando, sem dono do abate.</summary>
+        public void ServerEstourar() { if (Vivo) Damage(_maxHp * 20f, null, Centro, Vector3.up, false, false); }
 
         void Dot(Jogador by, float dps)
         {
@@ -199,7 +263,8 @@ namespace Fenda
         public void Stun(float seconds)
         {
             if (Chefe) return; // chefe não fica tonto
-            if (_kind == Bicho.Brutamontes) seconds *= 0.5f;
+            if (_kind == Bicho.Brutamontes || _elite == Elite.Gigante) seconds *= 0.5f;
+            if (MiniChefe) seconds *= 0.25f;
             _stunUntil = Mathf.Max(_stunUntil, Time.time + seconds);
             Cerebro?.Interromper();
         }
@@ -208,7 +273,7 @@ namespace Fenda
         {
             if (Chefe) return;
             push.y = 0f;
-            _push = Vector3.ClampMagnitude(_push + push * (_kind == Bicho.Brutamontes ? 0.35f : 1f), 16f);
+            _push = Vector3.ClampMagnitude(_push + push * (MiniChefe ? 0.12f : _kind == Bicho.Brutamontes || _elite == Elite.Gigante ? 0.35f : 1f), 16f);
         }
 
         public void Damage(float amount, Jogador by, Vector3 point, Vector3 direction, bool crit, bool weak)
@@ -223,6 +288,9 @@ namespace Fenda
                 else if (back < -0.2f) { amount *= 0.45f; weak = false; Partida.Atual.FxRpc(FxKind.Block, point, -direction, 1f); }
             }
             else if (_kind == Bicho.Guindaste) amount *= weak ? 1.15f : 0.5f;
+            else if (_kind == Bicho.Compactador) amount *= weak ? 1.6f : 0.7f;
+            if (_elite == Elite.Blindado) amount *= 0.6f;
+            if (Protegido && !Suporte) amount *= 0.35f;
             float before = Hp.Value;
             float left = before - amount;
             if (by != null) by.DanoTotal.Value += Mathf.Min(before, amount);
@@ -232,7 +300,7 @@ namespace Fenda
             Combate.Abateu(by, this, weak);
             Hp.Value = 0f;
             MorreRpc(direction, amount);
-            Partida.Atual.ServerMorreu(this);
+            Partida.Atual.ServerMorreu(this, by, weak);
             NetworkObject.Despawn();
         }
 
@@ -260,6 +328,11 @@ namespace Fenda
 
         /// <summary>Aviso de ataque: o corpo se prepara, o chão marca e o som toca, igual em todos.</summary>
         [Rpc(SendTo.Everyone, InvokePermission = RpcInvokePermission.Server)]
-        public void AvisoRpc(Ato ato, Vector3 a, Vector3 b, float seconds) => Corpo?.Ato(ato, a, b, seconds);
+        public void AvisoRpc(Ato ato, Vector3 a, Vector3 b, float seconds)
+        {
+            if (ato != Ato.Choque) { Corpo?.Ato(ato, a, b, seconds); return; }
+            Fx.Warn(a, b.x, seconds, new Color(0.2f, 0.7f, 1f));
+            Sfx.At(a, ProceduralAudio.Zap(), 0.6f, 35f, 0.7f);
+        }
     }
 }

@@ -64,8 +64,8 @@ namespace Fenda
             foreach (Jogador p in Jogador.Todos)
             {
                 if (!p.Vivo) continue;
-                Vector3 feet = p.transform.position + Vector3.up * 0.35f, head = p.transform.position + Vector3.up * 1.6f;
-                if (SegmentDistance(from, to, feet, head) > 0.5f) continue;
+                Vector3 feet = p.transform.position + Vector3.up * 0.35f, head = p.transform.position + Vector3.up * p.Topo;
+                if (SegmentDistance(from, to, feet, head) > (p.Has(Pose.Deslizando) ? 0.3f : 0.5f)) continue;
                 if (p.Has(Pose.Esquivando)) continue;
                 bool shield = p.Has(Pose.Bloqueando) && Vector3.Angle(p.Frente, -Vector3.ProjectOnPlane(_velocity, Vector3.up)) < 80f;
                 if (_server && !p.ServerHit(_damage, from - _velocity.normalized * 2f, null)) continue;

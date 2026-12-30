@@ -1,4 +1,4 @@
-A FENDA 0.1.0
+A FENDA 0.3.0 (experimental)
 Um jogo do Gabriel.
 
 MODELOS DOS PERSONAGENS

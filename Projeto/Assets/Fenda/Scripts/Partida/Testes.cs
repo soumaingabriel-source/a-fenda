@@ -13,7 +13,7 @@ namespace Fenda
         static readonly string Photos = Config.Argument("-fotos");
         static readonly string Go = Config.Argument("-ir");
         static readonly int Give = int.TryParse(Config.Argument("-dar"), out int g) ? g : 0;
-        static bool s_on, s_gone, s_given;
+        static bool s_on, s_gone, s_given, s_relics;
         static int s_errors, s_ended, s_frames, s_tries, s_photo;
         static float s_endAt = -1f, s_joinAt = -1f, s_log, s_time, s_worst, s_nextPhoto, s_quitAt = -1f;
         static string s_state = "";
@@ -94,8 +94,8 @@ namespace Fenda
             if (state != s_state)
             {
                 s_state = state;
-                Debug.Log($"[TESTE] {Time.unscaledTime:0} s  {state}  vida {me.Hp.Value:0}/{me.Ficha.MaxHp:0} {me.EstadoNet.Value}  {me.Classe} caminho {me.Ficha.Path} nível {me.Ficha.Level}  erros {s_errors}");
-                if (m.Fase.Value is Fase.Lobby or Fase.Conversa or Fase.Roleta or Fase.Luta or Fase.Recompensa or Fase.Votacao or Fase.Fim) s_nextPhoto = Time.unscaledTime + (m.Fase.Value == Fase.Luta ? Mathf.Min(3.5f, Each) : 1.2f);
+                Debug.Log($"[TESTE] {Time.unscaledTime:0} s  {state}  vida {me.Hp.Value:0}/{me.Ficha.MaxHp:0} {me.EstadoNet.Value}  {me.Classe} caminho {me.Ficha.Path} nível {me.Ficha.Level}  cacos {me.Cacos.Value} relíquias {me.Ficha.Reliquias} fundo {m.Fundo.Value} evento {m.Evento.Value} desafio {m.Desafio.Value}/{m.DesafioFim.Value}{(m.Maldita.Value ? " MALDITA" : "")}  erros {s_errors}");
+                if (m.Fase.Value is Fase.Lobby or Fase.Conversa or Fase.Roleta or Fase.Luta or Fase.Recompensa or Fase.Votacao or Fase.Loja or Fase.Fim) s_nextPhoto = Time.unscaledTime + (m.Fase.Value == Fase.Luta ? Mathf.Min(3.5f, Each) : 1.2f);
             }
             foreach (Jogador p in Jogador.Todos)
             {
@@ -106,7 +106,7 @@ namespace Fenda
             if (s_players != Jogador.Todos.Count) { Debug.Log($"[VEJO] {Jogador.Todos.Count} jogador(es), {state}"); s_players = Jogador.Todos.Count; }
             if (s_time > 10f)
             {
-                Debug.Log($"[FPS] média {s_frames / s_time:0}, pior quadro {s_worst * 1000f:0} ms, inimigos {Inimigo.Todos.Count}, {state}");
+                Debug.Log($"[FPS] média {s_frames / s_time:0}, pior quadro {s_worst * 1000f:0} ms, inimigos {Inimigo.Todos.Count}, {state}, em {me.transform.position}");
                 s_time = 0f; s_frames = 0; s_worst = 0f;
             }
             if (Photos != null && s_nextPhoto > 0f && Time.unscaledTime > s_nextPhoto)
@@ -118,6 +118,7 @@ namespace Fenda
             if (m.IsServer && Config.Flag("-queda")) Queda(m, me);
             if (m.IsServer)
             {
+                if (Config.Flag("-reliquias") && !s_relics && m.Fase.Value == Fase.Luta) { s_relics = true; m.DeTeste.Value = true; foreach (Jogador p in Jogador.Todos) for (Melhoria r = Melhoria.Brasa; r < Melhoria.Total; r++) m.ServerDar(p, r); }
                 if (Config.Flag("-imortal")) foreach (Jogador p in Jogador.Todos) p.Imortal = true;
                 if (Config.Flag("-duplas") && m.Fase.Value == Fase.Conversa && m.Duplas.Value == 0) m.Duplas.Value = ~0;
                 if (Give > 0 && !s_given && m.Fase.Value == Fase.Conversa)

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Fenda
 {
-    public enum Ataque : byte { Tiro, TiroFantasma, Golpe, GolpeForte, Onda, Investida, Fuzil, Trilho, Flecha, Carga, Armadilha, Torretas, Escopeta, Estocada, LancaVoa, LancaCrava, Faca, Chama, Dinamite, Duelo, Segunda }
+    public enum Ataque : byte { Tiro, TiroFantasma, Golpe, GolpeForte, Onda, Investida, Fuzil, Trilho, Flecha, Carga, Armadilha, Torretas, Escopeta, Estocada, LancaVoa, LancaCrava, Faca, Chama, Dinamite, Duelo, Segunda, Pancada }
 
     /// <summary>O que pode ficar no chão por um tempo.</summary>
     public enum Chao : byte { Fogo, Veneno, Cura, Flechas }
@@ -75,15 +75,20 @@ namespace Fenda
                 if (f.Desespero > 0f && by.Hp.Value < f.MaxHp * 0.4f) damage *= 1f + f.Desespero;
                 crit = canCrit && Random.value < f.Crit;
                 if (crit) damage *= f.CritMul;
+                if (f.Tem(Melhoria.Termico) && (target.Queimando || target.Envenenado || target.Sangrando)) damage *= 1.3f;
+                if (f.Tem(Melhoria.Impressao) && target.Hp.Value > target.MaxHp - 0.5f) damage *= 2f;
+                if (f.Tem(Melhoria.BolaDeNeve)) damage *= 1f + 0.025f * Mathf.Min(24, by.Neve);
+                if (Partida.Atual.Evento.Value == Evento.Vidro) damage *= 1.5f;
                 if (by.Classe == Classe.Soldado && target.Preso && Dupla(Melhoria.DuplaArmadilha)) { damage *= 2f; Testes.Conta("Pato sentado: dano dobrado"); }
             }
             Vector3 from = target.Centro;
             target.Damage(damage, by, point, direction, crit, weak);
+            if (by != null && target.Vivo && !target.Grande && target.Hp.Value < target.MaxHp * 0.16f && by.Ficha.Tem(Melhoria.Guilhotina)) target.Damage(target.MaxHp, by, point, direction, true, weak);
             if (by != null && canCrit && by.Ficha.Faisca > 0f && Random.value < by.Ficha.Faisca) Pula(by, from, target, 1, 8f, damage * 0.5f);
         }
 
         /// <summary>Raio que salta para os inimigos mais próximos.</summary>
-        static void Pula(Jogador by, Vector3 from, Inimigo not, int count, float reach, float damage)
+        public static void Pula(Jogador by, Vector3 from, Inimigo not, int count, float reach, float damage)
         {
             List<Inimigo> near = Perto(from, reach);
             near.Remove(not);
@@ -131,7 +136,7 @@ namespace Fenda
             }
         }
 
-        static void Pool(Jogador by, Vector3 at, float radius, float dps, float seconds, Chao kind)
+        public static void Pool(Jogador by, Vector3 at, float radius, float dps, float seconds, Chao kind)
         {
             Areas.RemoveAll(a => a.By == by && a.Kind == kind && Vector3.Distance(a.At, at) < 1.2f);
             if (Areas.Count > 30) Areas.RemoveAt(0);
@@ -216,6 +221,12 @@ namespace Fenda
                     foreach (Acerto a in g.Acertos) if (Inimigo.Achar(a.Alvo) is Inimigo hit) Ferir(p, hit, 85f * f.SegundaForca, a.Ponto, g.Direcao, true);
                     break;
                 case Ataque.Segunda: Segunda(p, f, g); break;
+                case Ataque.Pancada:
+                {
+                    bool iron = f.Tem(Melhoria.Sola);
+                    Onda(p, g.Fim, Mathf.Lerp(2.7f, 4.4f, g.Carga) * (iron ? 1.7f : 1f), Mathf.Lerp(30f, 85f, g.Carga) * (1f + 0.2f * f.Level) * (iron ? 2.5f : 1f), 7f, FxKind.Smash, 0.7f);
+                    break;
+                }
                 case Ataque.Armadilha: Engenho.Criar(p, EngenhoTipo.Armadilha, g.Fim, p.Yaw); break;
                 case Ataque.Torretas:
                     if (!f.Is(2, 2)) break;

@@ -11,7 +11,43 @@ namespace Fenda
         CaminhoA, CaminhoB, CaminhoC, ForcaDoCaminho, AlcanceDoCaminho,
         Vida, Velocidade, Recarga, Critico, CriticoForte, Dano, Vampiro, Esquiva,
         DuplaMarca, DuplaArmadilha, DuplaFogo,
-        ArmaNova, SegundaA, SegundaB, Estouro, Couro, Desespero, Faisca, Total
+        ArmaNova, SegundaA, SegundaB, Estouro, Couro, Desespero, Faisca,
+        // Relíquias: só uma de cada, e cada uma muda uma regra.
+        Brasa, Eco, Coracao, BolaDeNeve, Espelho, DedoLeve, Termico, Impressao, Guilhotina, Asas, Sola, Sobra, Dado, Colecionador, Pacto, ParaRaios, Adrenalina, Total
+    }
+
+    /// <summary>O que muda numa sala inteira. Sorteado pelo host.</summary>
+    public enum Evento : byte { Nenhum, Lua, Apagao, Meteoros, Frenesi, Vidro, Invasao, Total }
+
+    /// <summary>Aposta opcional da sala: cumpriu, ganha cacos.</summary>
+    public enum Desafio : byte { Nenhum, Rapido, SemDano, Combo, PontoFraco, Total }
+
+    public enum Elite : byte { Nenhum, Blindado, Explosivo, Veloz, Vampiro, Eletrico, Gigante, Total }
+
+    /// <summary>Dificuldade escolhida pelo host na sala de espera.</summary>
+    public static class Perigos
+    {
+        public static readonly string[] Nome = { "Normal", "Difícil", "Pesadelo" };
+        public static readonly string[] Texto = { "Do jeito que a Fenda gosta.", "Inimigos mais fortes. Pontos x1,5.", "Boa sorte. Pontos x2,2." };
+        public static readonly Color[] Cor = { new Color(0.55f, 0.9f, 0.6f), new Color(1f, 0.7f, 0.25f), new Color(1f, 0.25f, 0.3f) };
+        public static readonly float[] Vida = { 1f, 1.2f, 1.45f }, Dano = { 1f, 1.15f, 1.35f }, Pontos = { 1f, 1.5f, 2.2f };
+    }
+
+    public static class Elites
+    {
+        public static readonly string[] Nome = { "", "blindado", "explosivo", "veloz", "vampiro", "elétrico", "gigante" };
+        public static readonly Color[] Cor = { Color.white, new Color(0.7f, 0.8f, 0.95f), new Color(1f, 0.45f, 0.1f), new Color(0.4f, 1f, 0.5f), new Color(1f, 0.15f, 0.3f), new Color(0.3f, 0.8f, 1f), new Color(1f, 0.8f, 0.25f) };
+    }
+
+    public static class Eventos
+    {
+        public static readonly string[] Nome = { "", "GRAVIDADE DE FÉRIAS", "APAGÃO", "CHUVA DE PEDRA", "FRENESI", "TUDO DE VIDRO", "INVASÃO" };
+        public static readonly string[] Texto =
+        {
+            "", "Pule alto. Desça com tudo.", "Alguém esqueceu de pagar a luz.", "Olhe para o chão, corra do vermelho.",
+            "Eles vêm correndo e largam o dobro de cacos.", "Todo mundo causa e leva 50% mais dano.", "Os dois mundos se misturaram."
+        };
+        public static readonly Color[] Cor = { Color.white, new Color(0.6f, 0.7f, 1f), new Color(0.6f, 0.45f, 0.9f), new Color(1f, 0.5f, 0.2f), new Color(1f, 0.25f, 0.3f), new Color(0.6f, 0.95f, 1f), new Color(0.8f, 0.45f, 1f) };
     }
 
     public enum Bencao : byte { Casca, Raiva, Sede, Vento, Anjo, Relogio, Total }
@@ -57,9 +93,15 @@ namespace Fenda
             "Lança-chamas: chegue perto e segure o botão esquerdo.   R: recarregar",
             "Facas: segure o botão esquerdo para arremessar sem parar.   Dir.: leque de facas"
         };
-        public static string DicaDe(Classe c, int path) => path == CaminhoDaArma ? DicaDaArmaNova[(int)c] : Dica[(int)c];
+        public static string DicaDe(Classe c, int path) => Teclas(path == CaminhoDaArma ? DicaDaArmaNova[(int)c] : Dica[(int)c]);
+        /// <summary>Troca as teclas de fábrica pelas que a pessoa usa, ou pelos botões do controle.</summary>
+        static string Teclas(string text)
+        {
+            text = text.Replace("Q:", Entrada.Nome(Acao.Habilidade) + ":").Replace("R:", Entrada.Nome(Acao.Recarregar) + ":");
+            return Entrada.NoControle ? text.Replace("Esq.:", "RT:").Replace("Dir.:", "LT:").Replace("o botão esquerdo", "RT") : text;
+        }
         public static readonly Color[] Cor = { new Color(0.95f, 0.55f, 0.18f), new Color(0.4f, 0.62f, 1f), new Color(0.48f, 0.72f, 0.3f), new Color(0.92f, 0.32f, 0.42f) };
-        public static readonly float[] Vida = { 100f, 165f, 115f, 95f };
+        public static readonly float[] Vida = { 100f, 165f, 115f, 120f };
         public static readonly float[] RecargaDaHabilidade = { 9f, 6.5f, 9f, 9f };
 
         public static readonly string[,] Caminho =
@@ -110,8 +152,44 @@ namespace Fenda
             Melhoria.Estouro, Melhoria.Couro, Melhoria.Desespero, Melhoria.Faisca
         };
 
+        public static bool EhReliquia(Melhoria m) => m >= Melhoria.Brasa && m < Melhoria.Total;
+        public static readonly Color CorDaReliquia = new Color(1f, 0.45f, 0.85f);
+
+        static readonly string[,] Reliquias =
+        {
+            { "Chinelo em brasa", "Sua esquiva deixa um rastro de fogo." },
+            { "Eco", "Suas habilidades têm 35% de chance de voltar na hora." },
+            { "Coração reserva", "Uma vez por mundo, morrer vira só um susto: volta com 40% da vida e explode tudo em volta." },
+            { "Bola de neve", "+2,5% de dano a cada abate, até +60%. Zera a cada sala." },
+            { "Espelho quebrado", "Levar dano solta uma onda que machuca quem está perto." },
+            { "Dedo leve", "+50% de cacos." },
+            { "Choque térmico", "+30% de dano em quem está queimando, envenenado ou sangrando." },
+            { "Primeira impressão", "O primeiro golpe em cada inimigo causa o dobro." },
+            { "Guilhotina", "Inimigo com menos de 16% da vida morre na hora. Chefe não vale." },
+            { "Asa de galinha", "Mais um pulo no ar. Galinha não voa, mas tenta." },
+            { "Sola de ferro", "Sua pancada no chão fica enorme e causa 2,5 vezes o dano." },
+            { "Sobra de vida", "Cura além do máximo não se perde: guarda até +40%." },
+            { "Dado viciado", "Toda recompensa vem com uma carta a mais." },
+            { "Colecionador", "+8% de dano para cada relíquia que você tem." },
+            { "Pacto ruim", "+60% de dano. A sua vida máxima cai 40%. Ninguém leu o contrato." },
+            { "Para-raios", "A cada 3,5 segundos raios caem nos três inimigos mais próximos." },
+            { "Adrenalina", "Matou, correu: +25% de velocidade por 3 segundos." }
+        };
+
+        public static string NomeDaReliquia(Melhoria m) => Reliquias[m - Melhoria.Brasa, 0];
+
+        /// <summary>Relíquias que a pessoa ainda não tem, embaralhadas.</summary>
+        public static List<Melhoria> ReliquiasNovas(Ficha f)
+        {
+            var all = new List<Melhoria>();
+            for (Melhoria m = Melhoria.Brasa; m < Melhoria.Total; m++) if (!f.Tem(m)) all.Add(m);
+            for (int i = 0; i < all.Count; i++) { int j = Random.Range(i, all.Count); (all[i], all[j]) = (all[j], all[i]); }
+            return all;
+        }
+
         public static Carta Descrever(Melhoria m, Classe classe, Ficha f)
         {
+            if (EhReliquia(m)) return new Carta { Titulo = Reliquias[m - Melhoria.Brasa, 0], Texto = Reliquias[m - Melhoria.Brasa, 1], Selo = "RELÍQUIA", Cor = CorDaReliquia };
             int c = Mathf.Clamp((int)classe, 0, 3), path = f.Path, level = f.Level, mine = CaminhoDe(m);
             if (mine >= 0)
             {
@@ -172,6 +250,9 @@ namespace Fenda
         /// <summary>Habilidade da tecla F: -1 nenhuma, senão 0 ou 1.</summary>
         public int Segunda = -1, SegundaNivel;
         public float Estouro, Couro = 1f, Desespero, Faisca;
+        uint _relics;
+        public int Reliquias { get; private set; }
+        public bool Tem(Melhoria relic) => (_relics & 1u << (relic - Melhoria.Brasa)) != 0;
         public float SegundaForca => 1f + 0.4f * Mathf.Max(0, SegundaNivel - 1);
         public bool ArmaNova => Path == Dados.CaminhoDaArma;
 
@@ -183,6 +264,8 @@ namespace Fenda
             if (classe == Classe.Nenhuma) return f;
             f.MaxHp = Dados.Vida[(int)classe];
             if (classe == Classe.Cavaleiro) f.KillHeal = 9f;
+            foreach (byte raw in picks)
+                if (Dados.EhReliquia((Melhoria)raw) && !f.Tem((Melhoria)raw)) { f._relics |= 1u << raw - (int)Melhoria.Brasa; f.Reliquias++; }
             foreach (byte raw in picks)
                 switch ((Melhoria)raw)
                 {
@@ -210,6 +293,9 @@ namespace Fenda
             if (Has(Bencao.Sede)) f.KillHeal += 5f;
             if (Has(Bencao.Vento)) { f.Speed += 0.15f; f.Jumps = 2; }
             if (Has(Bencao.Relogio)) f.Cooldown *= 0.7f;
+            if (f.Tem(Melhoria.Asas)) f.Jumps++;
+            if (f.Tem(Melhoria.Colecionador)) f.Damage += 0.08f * f.Reliquias;
+            if (f.Tem(Melhoria.Pacto)) { f.Damage += 0.6f; f.MaxHp *= 0.6f; }
             return f;
         }
     }

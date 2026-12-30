@@ -80,6 +80,25 @@ namespace Fenda
             Keys(Key.S); yield return null; Keys(Key.S, Key.LeftShift); yield return new WaitForSeconds(0.25f); Keys(); yield return null;
             Check((me.transform.position - at).magnitude > 2f, $"shift esquiva ({(me.transform.position - at).magnitude:0.0} m em 0,25 s)");
 
+            yield return new WaitForSeconds(0.4f);
+            Keys(Key.S); yield return null; Keys(Key.S, Key.LeftCtrl); yield return null; yield return null;
+            float low = me.Move.EyeHeight; bool sliding = false;
+            for (float t = 0f; t < 0.35f; t += Time.deltaTime) { sliding |= me.Move.Sliding; low = Mathf.Min(low, me.Move.EyeHeight); yield return null; }
+            Keys(); yield return new WaitForSeconds(0.6f);
+            Check(sliding && low < 1.3f, $"Ctrl andando desliza (câmera desce a {low:0.0} m)");
+            yield return Tap(Key.Space); yield return new WaitForSeconds(0.3f); yield return Tap(Key.LeftCtrl); yield return new WaitForSeconds(0.5f);
+            Check((me.Fez & Jogador.Licao.Pancada) != 0 && me.Move.Grounded, "Ctrl no ar despenca");
+            Check(me.Fez == Jogador.Licao.Tudo, $"o aquecimento marcou tudo ({me.Fez})");
+            int danger = m.Perigo.Value;
+            yield return Tap(Key.G);
+            Check(m.Perigo.Value == (danger + 1) % 3, $"G troca a dificuldade ({Perigos.Nome[m.Perigo.Value]})");
+            yield return Foto("espera");
+            yield return Tap(Key.G); yield return Tap(Key.G);
+            Entrada.Trocar(Acao.Pular, Key.J);
+            yield return Tap(Key.J); yield return null;
+            Check(!me.Move.Grounded, "tecla trocada: J pula");
+            Entrada.Restaurar();
+            yield return new WaitForSeconds(0.8f);
             yield return Tap(Key.Escape);
             Check(Menu.Blocks && !Entrada.Captured, "Esc pausa e solta o mouse");
             yield return Tap(Key.Escape);
@@ -107,7 +126,7 @@ namespace Fenda
             Check(Ammo() == full, $"R recarrega ({Ammo()})");
             yield return Tap(Key.Q); yield return new WaitForSeconds(0.2f);
             Check(me.Arma.HabilidadeEm > 0f, $"Q usa a habilidade (recarga {me.Arma.HabilidadeEm:0.0} s)");
-            m.ServerDar(me, Melhoria.SegundaB);
+            m.ServerDar(me, me.Classe == Classe.Pistoleiro ? Melhoria.SegundaA : Melhoria.SegundaB); // o Olho do duelo precisa de alvo à vista
             yield return new WaitForSeconds(0.3f);
             yield return Tap(Key.F); yield return new WaitForSeconds(0.2f);
             Check(me.Arma.SegundaEm > 0f, $"F usa a habilidade secundária (recarga {me.Arma.SegundaEm:0.0} s)");

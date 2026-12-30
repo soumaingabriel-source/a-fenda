@@ -7,7 +7,7 @@ namespace Fenda
     public enum FxKind : byte
     {
         Ricochet, Explosion, Nuke, Shockwave, EnergyShock, Blood, BloodBoom, PoisonBoom, Lightning, Pierce, Rail, Heal, Revive, Spawn, MachineSpawn,
-        Smash, HeadBoom, Mark, Fire, Block, Parry, Missile, Turret, Bomb, Rift, Smoke, Shout
+        Smash, HeadBoom, Mark, Fire, Block, Parry, Missile, Turret, Bomb, Rift, Smoke, Shout, Cacos
     }
 
     /// <summary>Partículas, rastros, clarões, ondas e avisos no chão. Tudo só visual. Partículas adaptadas do Exile.</summary>
@@ -216,6 +216,17 @@ namespace Fenda
             Me._warnings.Add(new Warning { Root = root, Born = Time.time, Life = seconds });
         }
 
+        static readonly string[] Explode = { "BUM!", "CABUM!", "BLAM!" }, Pisa = { "CRÁS!", "TUM!", "PAF!" };
+        static float s_nextWord;
+
+        /// <summary>Onomatopeia de quadrinhos, com um intervalo para não encher a tela.</summary>
+        static void Palavra(string[] words, Vector3 at, Color color, float size)
+        {
+            if (Time.time < s_nextWord || !Config.Current.comic) return;
+            s_nextWord = Time.time + 0.5f;
+            Numbers.Add(new Number { At = at + Vector3.up * 0.8f, Text = words[Random.Range(0, words.Length)], Color = color, Born = Time.time, Size = size, Drift = new Vector2(Random.Range(-40f, 40f), 90f) });
+        }
+
         public static void Damage(Vector3 at, float amount, bool crit, bool weak)
         {
             if (amount < 0.5f) return;
@@ -351,6 +362,8 @@ namespace Fenda
 
         public static void Play(FxKind kind, Vector3 a, Vector3 b, float s)
         {
+            if (kind is FxKind.Explosion or FxKind.Missile or FxKind.HeadBoom or FxKind.Nuke) Palavra(Explode, a, new Color(1f, 0.75f, 0.2f), 62f);
+            else if (kind == FxKind.Smash) Palavra(Pisa, a, new Color(1f, 0.95f, 0.75f), 54f);
             switch (kind)
             {
                 case FxKind.Ricochet:
@@ -374,6 +387,7 @@ namespace Fenda
                     ShakeAt(a, 0.5f, s * 3f);
                     Sfx.At(a, ProceduralAudio.Roar(), 0.7f, 60f, 1.5f);
                     break;
+                case FxKind.Cacos: Cacos.Soltar(a, s); break;
                 case FxKind.Bomb: Boom(a, s, new Color(1f, 0.35f, 0.6f)); break;
                 case FxKind.Missile: Boom(a, s, new Color(1f, 0.3f, 0.15f)); break;
                 case FxKind.HeadBoom: Boom(a, s, new Color(0.7f, 0.25f, 1f), true); break;
