@@ -236,7 +236,7 @@ namespace Fenda
         int _chain, _last = -1;
 
         public Escorpiao(Inimigo e) : base(e) => Cooldown = 1.8f;
-        public bool Enterrado => _buried;
+        public override bool Escondido => _buried;
         public override bool Furia => _half;
         public override float Pressa => _buried ? 4.2f : _half ? 1.5f : 1f;
 

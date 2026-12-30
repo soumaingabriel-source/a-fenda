@@ -161,10 +161,10 @@ PlayerSettings:
   loadStoreDebugModeEnabled: 0
   visionOSBundleVersion: 1.0
   tvOSBundleVersion: 1.0
-  bundleVersion: 0.4.0
+  bundleVersion: 0.5.0
   preloadedAssets:
   - {fileID: 11400000, guid: 51bc44422a30aa54f92fb2788ec326af, type: 2}
-  - {fileID: 11400000, guid: b216e11fea3e3fe4f9d8308973cc85d0, type: 2}
+  - {fileID: 11400000, guid: a9ba8b0901ca62943a294d3a06f5ee2e, type: 2}
   metroInputSource: 0
   wsaTransparentSwapchain: 0
   xboxOneDisableKinectGpuReservation: 1

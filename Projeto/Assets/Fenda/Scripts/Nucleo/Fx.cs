@@ -19,7 +19,7 @@ namespace Fenda
         sealed class Beam { public LineRenderer Line; public float Born, Life, Width; public Color Color; }
         sealed class Wave { public Transform Root; public Material Material; public float Born, Life, From, To; public Color Color; }
         sealed class Spark { public Light Light; public float Born, Life, Power; }
-        sealed class Warning { public Transform Root, Fill; public float Born, Life, Radius; }
+        sealed class Warning { public Transform Root, Fill; public float Born, Life, Radius, Width, Length; }
 
         static Fx s_me;
         static ParticleSystem s_dust, s_chips, s_sparks, s_casings, s_glow;
@@ -199,7 +199,7 @@ namespace Fenda
                 if (w.Root == null) continue;
                 Vector3 local = w.Root.InverseTransformPoint(at);
                 if (w.Radius > 0f) { if (new Vector2(local.x, local.z).magnitude > w.Radius + 0.6f) continue; away = at - w.Root.position; away.y = 0f; away = away.sqrMagnitude < 0.01f ? Vector3.right : away.normalized; return true; }
-                if (Mathf.Abs(local.x) > 2.4f || local.z < -1f || local.z > 19f) continue;
+                if (Mathf.Abs(local.x) > w.Width * 0.5f + 0.7f || local.z < -1f || local.z > w.Length + 1f) continue;
                 away = w.Root.right * (local.x >= 0f ? 1f : -1f);
                 return true;
             }
@@ -214,7 +214,7 @@ namespace Fenda
             root.SetPositionAndRotation(from + Vector3.up * 0.06f, Quaternion.LookRotation(direction));
             Transform lane = Kit.Box(root, new Vector3(0f, 0f, length * 0.5f), new Vector3(width, 0.02f, length), Mats.Add(new Color(1f, 0.12f, 0.05f, 0.28f)));
             lane.name = "Faixa";
-            Me._warnings.Add(new Warning { Root = root, Born = Time.time, Life = seconds });
+            Me._warnings.Add(new Warning { Root = root, Born = Time.time, Life = seconds, Width = width, Length = length });
         }
 
         static readonly string[] Explode = { "BUM!", "CABUM!", "BLAM!" }, Pisa = { "CRÁS!", "TUM!", "PAF!" };

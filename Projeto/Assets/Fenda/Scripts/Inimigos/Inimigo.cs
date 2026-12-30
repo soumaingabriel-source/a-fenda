@@ -288,6 +288,12 @@ namespace Fenda
 
         float _folego = 1f, _folegoAt;
 
+        /// <summary>Quanto tempo e quantos golpes um inimigo comum aguenta: é o que diz se a arma do grupo passou do ponto.</summary>
+        public static int MedidaMortos, MedidaGolpes;
+        public static float MedidaTempo;
+        int _hits;
+        float _firstHit;
+
         /// <summary>Chefe não derrete: o que passa do ritmo que ele aguenta (em fração da vida por segundo) entra só em parte.</summary>
         float Aguenta(float amount)
         {
@@ -310,9 +316,9 @@ namespace Fenda
                 if (back > 0.25f) { amount *= 2f; weak = true; }
                 else if (back < -0.2f) { amount *= 0.45f; weak = false; Partida.Atual.FxRpc(FxKind.Block, point, -direction, 1f); }
             }
-            else if (_kind == Bicho.Guindaste) amount *= weak ? 1.15f : 0.5f;
+            else if (_kind == Bicho.Guindaste) amount *= weak ? 1.15f : 0.8f;
             else if (_kind == Bicho.Compactador) amount *= weak ? 1.6f : 0.7f;
-            else if (_kind == Bicho.Escorpiao) amount *= Cerebro is Escorpiao { Enterrado: true } ? 0.1f : weak ? 1.2f : 0.55f;
+            else if (_kind == Bicho.Escorpiao) amount *= weak ? 1.2f : 0.55f;
             else if (_kind == Bicho.Tatu && Cerebro is Tatu shell)
             {
                 float open = shell.Casca;
@@ -320,15 +326,18 @@ namespace Fenda
                 if (open > 1f) weak = true;
                 else if (open < 0.5f) { weak = false; Partida.Atual.FxRpc(FxKind.Block, point, -direction, 1f); }
             }
+            if (Cerebro.Escondido) amount *= 0.12f;
             if (_elite == Elite.Blindado) amount *= 0.6f;
             if (Protegido && !Suporte) amount *= 0.35f;
             if ((Chefe || MiniChefe) && by != null) amount = Aguenta(amount);
             float before = Hp.Value;
             float left = before - amount;
+            if (_hits++ == 0) _firstHit = Time.time;
             if (by != null) by.DanoTotal.Value += Mathf.Min(before, amount);
             GolpeRpc(amount, point, direction, crit, weak, by != null ? by.OwnerClientId : ulong.MaxValue);
             if (left > 0f) { Hp.Value = left; Cerebro.Ferido(left / _maxHp); return; }
             _dying = true;
+            if (by != null && !Grande && !Bomba) { MedidaMortos++; MedidaGolpes += _hits; MedidaTempo += Time.time - _firstHit; }
             Combate.Abateu(by, this, weak);
             Hp.Value = 0f;
             MorreRpc(direction, amount);

@@ -316,6 +316,9 @@ namespace Fenda
 
         readonly Dictionary<Material, Lote> _lots = new Dictionary<Material, Lote>();
         readonly Lote _solid = new Lote();
+        /// <summary>Quanto a sala vai ser esticada depois de pronta: a textura já nasce compensada, para a pedra não esticar junto.</summary>
+        public float Estica = 1f;
+        public Vector2 Desvio;
         /// <summary>O lugar que cada caixa ocupa, para saber onde ainda cabe uma porta.</summary>
         public readonly List<Bounds> Ocupado = new List<Bounds>();
 
@@ -347,7 +350,12 @@ namespace Fenda
             void Put(Lote lot)
             {
                 int i = lot.V.Count;
-                foreach (Vector3 p in new[] { a, b, c, d }) { lot.V.Add(p); lot.N.Add(normal); lot.Uv.Add(new Vector2(Vector3.Dot(p, un), Vector3.Dot(p, wn))); }
+                foreach (Vector3 p in new[] { a, b, c, d })
+                {
+                    lot.V.Add(p); lot.N.Add(normal);
+                    var real = new Vector3(p.x * Estica + Desvio.x, p.y, p.z * Estica + Desvio.y);
+                    lot.Uv.Add(new Vector2(Vector3.Dot(real, un), Vector3.Dot(real, wn)));
+                }
                 bool ok = Vector3.Dot(Vector3.Cross(b - a, c - a), normal) > 0f;
                 lot.T.AddRange(ok ? new[] { i, i + 1, i + 2, i, i + 2, i + 3 } : new[] { i, i + 2, i + 1, i, i + 3, i + 2 });
             }

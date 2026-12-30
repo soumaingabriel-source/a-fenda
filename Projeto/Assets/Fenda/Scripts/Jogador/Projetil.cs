@@ -295,7 +295,9 @@ namespace Fenda
 
         void End(Vector3 at, bool hit)
         {
-            if (_real && hit && _by != null && (_kind is Ataque.Carga or Ataque.Dinamite || _kind == Ataque.Flecha && _by.Ficha.Path is 1 or 2))
+            // Flecha e faca só avisam o host quando acertam alguém; na parede rachada também precisam avisar.
+            bool crack = hit && _kind is Ataque.Flecha or Ataque.Faca && Mundo.Segredos.Exists(s => s.Parede.SqrDistance(at) < 0.4f);
+            if (_real && hit && _by != null && (crack || _kind is Ataque.Carga or Ataque.Dinamite || _kind == Ataque.Flecha && _by.Ficha.Path is 1 or 2))
                 _by.AtacarRpc(new Golpe { Tipo = _kind, Origem = at, Direcao = _direction, Fim = at + Vector3.up * 0.05f, Carga = _charge });
             Remove();
         }

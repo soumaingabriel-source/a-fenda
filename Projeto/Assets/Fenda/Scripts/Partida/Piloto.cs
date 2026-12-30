@@ -257,7 +257,7 @@ namespace Fenda
             cmd.Move = Vector2.ClampMagnitude(new Vector2(local.x, local.z), 1f);
             if (way.sqrMagnitude < 0.1f) return;
             if ((me.transform.position - s_last).magnitude > 0.6f) { s_last = me.transform.position; s_stuck = Time.time; }
-            if (Time.time - s_stuck > 20f) { s_stuck = Time.time; Debug.Log($"[PRESO] em {me.transform.position}, meta {s_goal}, caminho {s_path?.status}"); me.DestravarRpc(); }
+            if (Time.time - s_stuck > 20f) { s_stuck = Time.time; Debug.Log($"[PRESO] em {me.transform.position}, meta {s_goal}, caminho {s_path?.status}, encosta em: {string.Join(", ", System.Array.ConvertAll(Physics.OverlapCapsule(me.transform.position + Vector3.up * 0.5f, me.transform.position + Vector3.up * 1.4f, 0.75f, Camadas.Solido, QueryTriggerInteraction.Ignore), c => c.name + " " + c.bounds.center + c.bounds.size))}"); me.DestravarRpc(); }
             if (Time.time - s_stuck > 0.9f && Time.time > s_jump) { cmd.Jump = true; s_jump = Time.time + 0.6f; s_strafe = -s_strafe; }
         }
 

@@ -21,8 +21,33 @@ namespace Fenda
         public float Altura;
         public Material Parede, Chao, Teto;
         public Renderer[] Partes;
+        /// <summary>A parede da porta de entrada: aparece também para quem ainda está na sala anterior.</summary>
+        public Renderer[] Frente = System.Array.Empty<Renderer>();
         public Light[] Luzes;
-        public bool Ligada = true;
+        public bool Ligada = true, FrenteLigada = true, Vista, VistaDeFora;
+
+        /// <summary>Placas, baús e emendas que nascem depois da sala somem e aparecem junto com ela.</summary>
+        public void Junta(Transform extra)
+        {
+            var parts = new List<Renderer>(Partes); parts.AddRange(extra.GetComponentsInChildren<Renderer>()); Partes = parts.ToArray();
+            var lights = new List<Light>(Luzes); lights.AddRange(extra.GetComponentsInChildren<Light>()); Luzes = lights.ToArray();
+        }
+
+        public void Mostrar(bool on, bool front)
+        {
+            // Não mexe em "enabled": parede rachada já quebrada usa isso para continuar sumida.
+            if (on != Ligada)
+            {
+                Ligada = on;
+                foreach (Renderer r in Partes) if (r != null) r.forceRenderingOff = !on;
+                foreach (Light l in Luzes) if (l != null) l.enabled = on;
+            }
+            if (front == FrenteLigada) return;
+            FrenteLigada = front;
+            foreach (Renderer r in Frente) if (r != null) r.forceRenderingOff = !front;
+        }
+
+        public bool Contem(Vector3 p, float margin = 0f) => p.z >= Z0 - margin && p.z < Z0 + Comprimento + margin && Mathf.Abs(p.x - X) < Largura * 0.5f + margin;
         public Vector3 Entrada => Lado != 0 ? new Vector3(X - Lado * (Largura * 0.5f - 2.4f), 0.05f, PortaZ) : new Vector3(X, 0.05f, Z0 + 3.2f);
         public Vector3 Centro => new Vector3(X, 0f, Z0 + Comprimento * 0.5f);
         /// <summary>O meio do vão da porta.</summary>
@@ -46,6 +71,9 @@ namespace Fenda
         public static readonly List<Segredo> Segredos = new List<Segredo>();
         static readonly List<Porta> Portas = new List<Porta>();
         static readonly List<Vector3> Chamas = new List<Vector3>();
+        /// <summary>De que sala é cada chama.</summary>
+        static readonly List<Sala> DonoDaChama = new List<Sala>();
+        static Sala s_here;
         static readonly List<Light> Tremem = new List<Light>();
         static Transform s_root;
         static NavMeshDataInstance s_nav;
@@ -69,7 +97,6 @@ namespace Fenda
             RenderSettings.fogColor = s_fog * light;
             RenderSettings.fogEndDistance = Mathf.Lerp(s_fogEnd, 46f, s_dark);
         }
-        static float s_nextShow;
         public const int Mundos = 3;
 
         public static string Nome => Qual switch { 1 => "O CASTELO", 2 => "CIDADE DAS MÁQUINAS", 3 => "DESERTO DA SUCATA", _ => "A FENDA" };
@@ -85,7 +112,47 @@ namespace Fenda
             }
         }
 
-        static Sala Aqui(Vector3 p) => Todas.Find(s => p.z >= s.Z0 && p.z < s.Z0 + s.Comprimento && Mathf.Abs(p.x - s.X) < s.Largura * 0.5f + 0.7f) ?? Todas.Find(s => p.z >= s.Z0 && p.z < s.Z0 + s.Comprimento);
+        /// <summary>A sala onde o ponto está. Fora de todas (num vão ou numa sala secreta), a mais próxima.</summary>
+        static Sala Aqui(Vector3 p)
+        {
+            Sala best = null;
+            float near = float.MaxValue;
+            foreach (Sala s in Todas)
+            {
+                if (s.Contem(p)) return s;
+                float far = Mathf.Max(Mathf.Max(s.Z0 - p.z, p.z - s.Z0 - s.Comprimento), Mathf.Abs(p.x - s.X) - s.Largura * 0.5f);
+                if (s == s_here) far -= 3f; // na dúvida, continua onde estava
+                if (far < near) { near = far; best = s; }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Só aparece a sala onde você está e o que dá para alcançar por porta aberta. O resto fica apagado, mesmo que
+        /// a parede seja baixa: ninguém vê a sala seguinte antes da hora.
+        /// </summary>
+        static void Mostrar(Vector3 eye)
+        {
+            s_here = Aqui(eye);
+            if (s_here == null) return;
+            foreach (Sala s in Todas) s.Vista = s == s_here;
+            for (bool more = true; more;)
+            {
+                more = false;
+                foreach (Porta p in Portas)
+                {
+                    if (!p.Vaza || p.A == null || p.B == null || p.A.Vista == p.B.Vista) continue;
+                    p.A.Vista = p.B.Vista = more = true;
+                }
+            }
+            foreach (Sala s in Todas) s.VistaDeFora = s.Vista;
+            foreach (Porta p in Portas) if (p.A != null && p.B != null && p.A.Vista && p.Bit is < 16 or >= 24) p.B.VistaDeFora = true;
+            foreach (Sala s in Todas) s.Mostrar(s.Vista, s.VistaDeFora);
+            foreach (Porta p in Portas) p.Mostrar(p.A == null || p.A.Vista || p.B != null && p.B.Vista);
+        }
+
+        /// <summary>Quantas salas estão acesas agora e quais: para os testes.</summary>
+        public static string Vistas => string.Join(", ", Todas.FindAll(s => s.Ligada).ConvertAll(s => $"{s.Nome} ({s.Passo + 1})"));
 
         /// <summary>Um bit por etapa: ligado quer dizer que o grupo foi pelo lado direito.</summary>
         public static void Escolher(int sides)
@@ -138,7 +205,7 @@ namespace Fenda
                         Rota hard = random.Next(2) == 0 ? Rota.Cacada : Rota.Horda, soft = random.Next(2) == 0 ? Rota.Arsenal : Rota.Calma;
                         left.Rota = swap ? hard : soft; right.Rota = swap ? soft : hard;
                         Salas.Add(left);
-                        Construir.Placa(s_root, world, left); Construir.Placa(s_root, world, right);
+                        Construir.Placa(s_root, world, left, hall); Construir.Placa(s_root, world, right, hall);
                         Portas.Add(Porta.Criar(s_root, world, left.Porta, i)); Portas.Add(Porta.Criar(s_root, world, right.Porta, 8 + i));
                         // As duas salas têm tamanhos diferentes: a mais curta ganha um corredor até o reencontro.
                         float end = Mathf.Max(left.Comprimento, right.Comprimento);
@@ -159,7 +226,7 @@ namespace Fenda
                     Sala room = Kind(order[i], 0f, i);
                     Construir.QuerBeco = Construir.QuerSegredo = false;
                     if (Construir.FezBeco != null) { deadEnds--; Construir.FezBeco.Passo = i; Becos.Add(Construir.FezBeco); Todas.Add(Construir.FezBeco); Portas.Add(Porta.Criar(s_root, world, Construir.FezBeco.Porta, 16 + i, 90f)); }
-                    if (Construir.FezSegredo != null) { secrets--; Construir.FezSegredo.Passo = i; Segredos.Add(Construir.FezSegredo); }
+                    if (Construir.FezSegredo != null) { secrets--; Construir.FezSegredo.Passo = i; Segredos.Add(Construir.FezSegredo); room.Junta(Construir.FezSegredo.Peca.transform); }
                     Salas.Add(room);
                     Portas.Add(Porta.Criar(s_root, world, room.Porta, i));
                     z += room.Comprimento;
@@ -167,14 +234,16 @@ namespace Fenda
                 Sala arena = Kind(Construir.Arena, 0f, SalasPorMundo);
                 Salas.Add(arena);
                 Portas.Add(Porta.Criar(s_root, world, arena.Porta, SalasPorMundo));
-                Construir.Antessala(s_root, world);
+                Todas.Add(Construir.Antessala(s_root, world));
                 Construir.Horizonte(s_root, world, z + arena.Comprimento, random);
                 Primeiras.AddRange(Salas);
+                foreach (Porta p in Portas) p.Ligar(Todas);
+                foreach (Vector3 at in Chamas) DonoDaChama.Add(Aqui(at));
                 if (Partida.Atual != null && Partida.Atual.IsSpawned) Escolher(Partida.Atual.Lados.Value);
             }
             Physics.SyncTransforms();
             if (Partida.Atual != null && Partida.Atual.IsServer || Piloto.On) Navegar();
-            s_nextShow = 0f;
+            s_here = null;
         }
 
         public static void Desmontar()
@@ -182,7 +251,7 @@ namespace Fenda
             if (s_nav.valid) s_nav.Remove();
             if (s_root != null) { s_root.gameObject.SetActive(false); Object.Destroy(s_root.gameObject); }
             s_root = null;
-            Salas.Clear(); Todas.Clear(); Primeiras.Clear(); Becos.Clear(); Segredos.Clear(); Portas.Clear(); Chamas.Clear(); Tremem.Clear();
+            Salas.Clear(); Todas.Clear(); Primeiras.Clear(); Becos.Clear(); Segredos.Clear(); Portas.Clear(); Chamas.Clear(); DonoDaChama.Clear(); Tremem.Clear(); s_here = null;
             Qual = -1;
         }
 
@@ -193,7 +262,9 @@ namespace Fenda
             // Porta não entra: ela abre e fecha sem refazer o mapa.
             sources.RemoveAll(s => s.component != null && s.component.gameObject.layer == Camadas.Porta);
             NavMeshBuildSettings settings = NavMesh.GetSettingsByID(0);
-            NavMeshData data = NavMeshBuilder.BuildNavMeshData(settings, sources, new Bounds(new Vector3(0f, 5f, 210f), new Vector3(110f, 40f, 480f)), Vector3.zero, Quaternion.identity);
+            var all = new Bounds(new Vector3(0f, 5f, 0f), new Vector3(60f, 40f, 40f));
+            foreach (Sala s in Todas) all.Encapsulate(new Bounds(new Vector3(s.X, 5f, s.Z0 + s.Comprimento * 0.5f), new Vector3(s.Largura + 20f, 40f, s.Comprimento + 10f)));
+            NavMeshData data = NavMeshBuilder.BuildNavMeshData(settings, sources, all, Vector3.zero, Quaternion.identity);
             s_nav = NavMesh.AddNavMeshData(data);
         }
 
@@ -244,30 +315,15 @@ namespace Fenda
         {
             if (s_root == null) return;
             Escurecer();
-            if (Qual > 0)
-            {
-                if (Time.time > s_nextShow)
-                {
-                    // Só fica acesa a sala onde você está e as que dá para ver daqui.
-                    s_nextShow = Time.time + 0.2f;
-                    foreach (Sala room in Todas)
-                    {
-                        float gap = Mathf.Max(room.Z0 - eye.z, eye.z - room.Z0 - room.Comprimento);
-                        bool on = gap < (room.Ligada ? 36f : 33f);
-                        if (on == room.Ligada) continue;
-                        room.Ligada = on;
-                        foreach (Renderer r in room.Partes) if (r != null) r.enabled = on;
-                        foreach (Light l in room.Luzes) if (l != null) l.enabled = on;
-                    }
-                }
-            }
+            if (Qual > 0) Mostrar(eye);
             for (int i = 0; i < Tremem.Count; i++) if (Tremem[i] != null && Tremem[i].enabled) Tremem[i].intensity = 26f + Mathf.PerlinNoise(Time.time * 7f, i * 3.7f) * 16f;
             if (Time.time > s_nextFlame)
             {
                 s_nextFlame = Time.time + 0.07f;
-                foreach (Vector3 at in Chamas)
+                for (int i = 0; i < Chamas.Count; i++)
                 {
-                    if ((at - eye).sqrMagnitude > 900f) continue;
+                    Vector3 at = Chamas[i];
+                    if ((at - eye).sqrMagnitude > 1600f || i < DonoDaChama.Count && DonoDaChama[i] != null && !DonoDaChama[i].Ligada) continue;
                     Fx.Glow(at + Random.insideUnitSphere * 0.06f, Vector3.up * Random.Range(0.8f, 1.7f), new Color(1f, 0.42f, 0.08f), 0.34f, 0.42f);
                     Fx.Glow(at, Vector3.up * 0.7f, new Color(1f, 0.8f, 0.3f), 0.2f, 0.28f);
                 }
@@ -285,7 +341,7 @@ namespace Fenda
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Reset() { Qual = -1; Salas.Clear(); Todas.Clear(); Primeiras.Clear(); Becos.Clear(); Segredos.Clear(); Portas.Clear(); Chamas.Clear(); Tremem.Clear(); s_root = null; s_sun = null; s_nav = default; }
+        static void Reset() { Qual = -1; Salas.Clear(); Todas.Clear(); Primeiras.Clear(); Becos.Clear(); Segredos.Clear(); Portas.Clear(); Chamas.Clear(); DonoDaChama.Clear(); Tremem.Clear(); s_here = null; s_root = null; s_sun = null; s_nav = default; }
     }
 
     /// <summary>Porta entre salas: grade no Castelo, persiana na Cidade, portão de curral no Deserto.</summary>
@@ -296,8 +352,30 @@ namespace Fenda
         BoxCollider _wall;
         Light _sign;
         float _open;
-        bool _was, _castle;
+        bool _was, _castle, _shown = true;
+        Renderer[] _parts;
         public int Bit;
+        /// <summary>As salas dos dois lados: a de quem chega e a de quem entra.</summary>
+        public Sala A, B;
+        /// <summary>Dá para ver através dela agora.</summary>
+        public bool Vaza => Aberta || _open > 0.01f;
+
+        public void Ligar(List<Sala> rooms)
+        {
+            Vector3 at = transform.position, way = transform.forward;
+            Sala Find(Vector3 p) => rooms.Find(s => s.Contem(p));
+            A = Find(at - way * 1.5f); B = Find(at + way * 1.5f);
+            // Sala sem saída: a de quem chega é sempre a principal.
+            if (A != null && A.Lado != 0) (A, B) = (B, A);
+        }
+
+        public void Mostrar(bool on)
+        {
+            if (on == _shown) return;
+            _shown = on;
+            foreach (Renderer r in _parts) r.forceRenderingOff = !on;
+            _sign.enabled = on;
+        }
 
         /// <param name="bit">Qual bit de Partida.Portas abre esta porta: 0 a 7 a etapa, 8 a 15 o lado direito da bifurcação, 16 a 23 a sala sem saída, 24 em diante a volta do lado esquerdo.</param>
         public static Porta Criar(Transform parent, int world, Vector3 at, int bit, float yaw = 0f)
@@ -327,6 +405,9 @@ namespace Fenda
                 for (int i = 0; i < 6; i++) Kit.Box(door._gate, new Vector3(0f, 0.38f + i * 0.75f, 0f), new Vector3(5f, 0.68f, 0.24f), steel);
                 Kit.Box(door._gate, new Vector3(0f, 2.3f, -0.15f), new Vector3(4.4f, 0.12f, 0.04f), Mats.Glow(new Color(1f, 0.15f, 0.45f), 3f));
             }
+            // O miolo é fechado: pela grade ou pelas frestas não se vê a próxima sala.
+            Kit.Box(door._gate, new Vector3(0f, 2.24f, 0.02f), new Vector3(5.04f, 4.52f, 0.08f), world == 1 ? Mats.Var("castelo_madeira", new Color(0.5f, 0.4f, 0.34f), 0.55f, 0.9f) : Mats.Flat(new Color(0.05f, 0.045f, 0.06f), 0.2f, 0.3f), default, "Miolo");
+            door._parts = root.GetComponentsInChildren<Renderer>();
             door._wall = new GameObject("Trava") { layer = Camadas.Porta }.AddComponent<BoxCollider>();
             door._wall.transform.SetParent(root, false);
             door._wall.center = new Vector3(0f, 2.5f, 0f);

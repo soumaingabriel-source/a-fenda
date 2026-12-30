@@ -19,7 +19,7 @@ namespace Fenda
         public static float Falta(float threat) => Nivel(threat) >= Nome.Length - 1 ? 1f : Mathf.Repeat(threat / PorNivel, 1f);
 
         /// <summary>Quanto de vida os inimigos ganham só por estarem naquele mundo, contando todos os ciclos.</summary>
-        public static float Vida(int world) => world switch { <= 1 => 1f, 2 => 2.7f, _ => 5.6f * Mathf.Pow(1.85f, world - 3) };
+        public static float Vida(int world) => world switch { <= 1 => 1f, 2 => 1.6f, _ => 3.2f * Mathf.Pow(1.95f, world - 3) };
         public static float Dano(float threat) => 1f + 0.03f * threat + 0.0007f * threat * threat;
         public static float Pressa(float threat) => 1f + 0.6f * Mathf.Clamp01(threat / 72f);
     }
@@ -244,6 +244,7 @@ namespace Fenda
             Restantes.Value = 0; Ondas.Value = 0;
             Abertos.Value |= 1 << index;
             foreach (Jogador p in Jogador.Todos) p.ServerPontos(400 + 40 * _cleared);
+            ServerXp(0.35f);
             Debug.Log($"[RUN] emboscada vencida em {Time.time - since:0} s");
             yield return new WaitForSeconds(1.2f);
             Engenho.LimparTudo();
@@ -283,10 +284,11 @@ namespace Fenda
         readonly List<Acido> _acid = new List<Acido>();
 
         /// <summary>Poça que só machuca jogadores: meio segundo parado nela já dói.</summary>
-        public void ServerAcido(Inimigo by, Vector3 at, float radius, float damage, float seconds)
+        public void ServerAcido(Inimigo by, Vector3 at, float radius, float damage, float seconds, Chao kind = Chao.Acido)
         {
-            PocaRpc(at, radius, seconds, Chao.Acido);
-            if (_acid.Count > 24) _acid.RemoveAt(0);
+            at = Mundo.NoChao(at);
+            PocaRpc(at, radius, seconds, kind);
+            if (_acid.Count > 36) _acid.RemoveAt(0);
             _acid.Add(new Acido { By = by, At = at, Radius = radius, Damage = damage, Until = Time.time + seconds, Next = Time.time + 0.35f });
         }
 

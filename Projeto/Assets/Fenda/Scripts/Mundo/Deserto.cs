@@ -59,7 +59,7 @@ namespace Fenda
         {
             Transform t = Kit.Group(o.Root, "Caveira", o.At(x, y, z), new Vector3(0f, yaw, 0f));
             Material bone = Mats.Var("arma_couro", new Color(1.5f, 1.35f, 1.1f), 1f, 0.4f), hole = Mats.Flat(new Color(0.05f, 0.03f, 0.03f));
-            t.localScale = Vector3.one * size;
+            t.localScale = new Vector3(size * o.Miudo, size, size * o.Miudo);
             Kit.Ball(t, Vector3.zero, new Vector3(0.62f, 0.55f, 0.6f), bone); Kit.Box(t, new Vector3(0f, -0.32f, 0.2f), new Vector3(0.32f, 0.5f, 0.34f), bone, new Vector3(18f, 0f, 0f));
             foreach (int s in new[] { -1, 1 })
             {
@@ -78,7 +78,7 @@ namespace Fenda
         {
             for (int i = 0; i < 7; i++) Kit.Ball(o.Root, o.At(x, 0.08f, z) + Quaternion.Euler(0f, i * 51f, 0f) * Vector3.forward * 0.62f, 0.32f, Rocha2);
             for (int i = 0; i < 4; i++) Kit.Tube(o.Root, o.At(x, 0.24f, z), 0.07f, 0.95f, Wood2, new Vector3(62f, i * 90f, 0f), 1f, 6);
-            Mundo.Tocha(o.At(x, 0.42f, z), o.Lamp(o.At(x, 1.2f, z), Brasa, 36f, 13f));
+            o.Fogo(o.At(x, 0.42f, z), o.Lamp(o.At(x, 1.2f, z), Brasa, 36f, 13f));
         }
 
         /// <summary>Casa de fachada falsa encostada na parede do lado "s".</summary>
@@ -241,7 +241,7 @@ namespace Fenda
             // Torre de vigia e barricadas de carro.
             o.Box(-5.4f, 17.6f, 2.4f, 3.4f, 2.4f, Wood, 0f, 10f); o.Box(-5.4f, 17.6f, 3.2f, 0.25f, 3.2f, Tabua, 3.4f, 10f); o.Box(-5.4f, 17.6f, 3.4f, 0.16f, 3.4f, Lata, 5.6f, 10f, false); foreach (int s in new[] { -1, 1 }) foreach (int k in new[] { -1, 1 }) Kit.Box(o.Root, o.At(-5.4f + s * 1.4f, 4.6f, 17.6f + k * 1.4f), new Vector3(0.14f, 2.2f, 0.14f), Wood2);
             Car(o, 5.6f, 20f, 80f, new Color(0.7f, 0.5f, 0.35f)); o.Box(3f, 9f, 3.6f, 1.2f, 0.8f, Lata2, 0f, 16f); o.Box(-3.2f, 26.6f, 3.6f, 1.2f, 0.8f, Lata, 0f, -14f); Pneus(o, 0.4f, 10f, 3); Pneus(o, 4.4f, 27f, 4);
-            foreach (int s in new[] { -1, 1 }) { Caveira(o, s * 4.4f, 6.6f, 0.75f, 1.1f, 0f); foreach (float cz in new[] { 14f, 21.5f }) { o.Box(s * 12f, cz, 0.18f, 2.6f, 0.18f, Wood2); Mundo.Tocha(o.At(s * 12f, 2.8f, cz), o.Lamp(o.At(s * 11.6f, 3f, cz), Brasa, 30f, 12f)); } }
+            foreach (int s in new[] { -1, 1 }) { Caveira(o, s * 4.4f, 6.6f, 0.75f, 1.1f, 0f); foreach (float cz in new[] { 14f, 21.5f }) { o.Box(s * 12f, cz, 0.18f, 2.6f, 0.18f, Wood2); o.Fogo(o.At(s * 12f, 2.8f, cz), o.Lamp(o.At(s * 11.6f, 3f, cz), Brasa, 30f, 12f)); } }
             Barrel(o, 7f, 14.4f, Red, Iron); Crate(o, -6.6f, 12.4f, 1.2f, Wood); Crate(o, -7.6f, 13f, 0.9f, Wood);
             return o.Finish("Acampamento", "pedra");
         }
@@ -290,7 +290,7 @@ namespace Fenda
             // Torre em chamas no meio e tanques nos cantos.
             foreach (int a in new[] { -1, 1 }) foreach (int b in new[] { -1, 1 }) o.Box(a * 1.3f, 17.5f + b * 1.3f, 0.26f, 8.6f, 0.26f, Iron, 0f, 0f, true, b * -5f, a * 5f);
             o.Box(0f, 17.5f, 2.8f, 1f, 2.8f, Lata2); for (int i = 0; i < 3; i++) o.Box(0f, 17.5f, 2.5f - i * 0.5f, 0.14f, 2.5f - i * 0.5f, Iron, 2.6f + i * 2.2f, 0f, false);
-            for (int i = 0; i < 4; i++) Mundo.Tocha(o.At(o.Rnd(-0.3f, 0.3f), 1.4f + i * 0.5f, 17.5f + o.Rnd(-0.3f, 0.3f)), null); o.Lamp(o.At(0f, 3f, 15f), Brasa, 70f, 20f); o.Lamp(o.At(0f, 3f, 20f), Brasa, 50f, 16f);
+            for (int i = 0; i < 4; i++) o.Fogo(o.At(o.Rnd(-0.3f, 0.3f), 1.4f + i * 0.5f, 17.5f + o.Rnd(-0.3f, 0.3f)), null); o.Lamp(o.At(0f, 3f, 15f), Brasa, 70f, 20f); o.Lamp(o.At(0f, 3f, 20f), Brasa, 50f, 16f);
             foreach (int s in new[] { -1, 1 }) { o.Col(s * 12.4f, s > 0 ? 7f : 17.5f, 2.2f, 4.2f, Lata, 16); Kit.Ring(o.Root, o.At(s * 12.4f, 3f, s > 0 ? 7f : 17.5f), 2.26f, Mats.Var("robo_chapa", new Color(0.9f, 0.32f, 0.2f), 0.6f), 0.06f); }
             // Poças de óleo.
             for (int i = 0; i < 5; i++) Kit.Disc(o.Root, o.At(o.Rnd(-10f, 10f), 0.02f + i * 0.002f, o.Rnd(6f, 30f)), o.Rnd(0.9f, 2f), Mats.Flat(new Color(0.03f, 0.025f, 0.04f), 0.3f, 0.95f));

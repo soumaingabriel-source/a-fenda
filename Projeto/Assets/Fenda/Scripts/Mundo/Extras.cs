@@ -14,8 +14,8 @@ namespace Fenda
         public static readonly string[] Nome = { "", "CAÇADA", "HORDA", "ARSENAL", "ATALHO" };
         public static readonly string[] Texto =
         {
-            "", "Quase todos são elite. Paga uma relíquia.", "Vem gente demais. Paga duas cartas e o dobro de cacos.",
-            "Luta comum. Paga mais uma carta geral.", "Pouca gente e cura no fim. Só isso."
+            "", "Quase todos são elite. Paga uma relíquia.", "Vem gente demais. Paga quase o dobro de XP e de cacos.",
+            "Luta comum. Paga uma carta extra.", "Pouca gente e cura no fim. Pouco XP."
         };
         public static readonly Color[] Cor = { Color.white, new Color(1f, 0.25f, 0.2f), new Color(1f, 0.6f, 0.12f), new Color(0.35f, 0.7f, 1f), new Color(0.35f, 1f, 0.5f) };
         public static readonly string[] Paga = { "", "uma relíquia", "uma carta extra", "muitos cacos" };
@@ -36,8 +36,8 @@ namespace Fenda
     public static partial class Construir
     {
         /// <summary>Quanto as salas de uma bifurcação ficam longe do meio.</summary>
-        public const float Afasta = 18f;
-        const float LadoDoBeco = 15f, HallLargura = 46f;
+        public const float Afasta = 18f * EscalaSala;
+        const float LadoDoBeco = 15f, HallLargura = 46f, EscalaBeco = 1.3f;
         /// <summary>Em que x a próxima sala nasce.</summary>
         public static float LadoX;
         public static bool QuerBeco, QuerSegredo;
@@ -63,18 +63,18 @@ namespace Fenda
                 int first = o.R.Next(2) == 0 ? -1 : 1;
                 foreach (int s in new[] { first, -first })
                 {
-                    if (QuerBeco && FezBeco == null && Vaga(o, s, Gap + 0.5f, GapHeight, 3.4f, 5.2f) is float z) { FezBeco = Beco(o, s, z); holes[s] = (z, Gap, GapHeight); continue; }
-                    if (QuerSegredo && FezSegredo == null && Vaga(o, s, 3f, 3f, 2f, 5.4f) is float y) { FezSegredo = Esconder(o, s, y); holes[s] = (y, 2.4f, 2.9f); }
+                    if (QuerBeco && FezBeco == null && Vaga(o, s, (Gap + 0.5f) / o.E, GapHeight, 3.4f / o.E, 5.2f) is float z) { FezBeco = Beco(o, s, z); holes[s] = (z, o.G, GapHeight); continue; }
+                    if (QuerSegredo && FezSegredo == null && Vaga(o, s, 3f / o.E, 3f, 2f / o.E, 5.4f) is float y) { FezSegredo = Esconder(o, s, y); holes[s] = (y, 2.4f / o.E, 2.9f); }
                 }
             }
             foreach (int s in new[] { -1, 1 })
             {
-                float x = s * (half + Thick * 0.5f);
-                if (!holes.TryGetValue(s, out (float Z, float W, float H) h)) { o.Box(x, o.L * 0.5f, Thick, o.H, o.L, o.Parede); continue; }
+                float x = s * (half + o.T * 0.5f);
+                if (!holes.TryGetValue(s, out (float Z, float W, float H) h)) { o.Box(x, o.L * 0.5f, o.T, o.H, o.L, o.Parede); continue; }
                 float a = h.Z - h.W * 0.5f, b = h.Z + h.W * 0.5f;
-                o.Box(x, a * 0.5f, Thick, o.H, a, o.Parede);
-                o.Box(x, (b + o.L) * 0.5f, Thick, o.H, o.L - b, o.Parede);
-                o.Box(x, h.Z, Thick, o.H - h.H, h.W, o.Parede, h.H);
+                o.Box(x, a * 0.5f, o.T, o.H, a, o.Parede);
+                o.Box(x, (b + o.L) * 0.5f, o.T, o.H, o.L - b, o.Parede);
+                o.Box(x, h.Z, o.T, o.H - h.H, h.W, o.Parede, h.H);
                 // Canos e fios de luz que correm pela parede são cortados no vão.
                 foreach (Renderer r in o.Root.GetComponentsInChildren<Renderer>()) if (Fio(o, r)) Cortar(r.transform, r.bounds, o.Z + a - 0.15f, o.Z + b + 0.15f, s, o.X + s * (half - 1.6f), h.H);
             }
@@ -126,22 +126,25 @@ namespace Fenda
 
         // ---------- sala sem saída ----------
 
-        static Sala Beco(Obra from, int side, float doorZ)
+        static Sala Beco(Obra from, int side, float doorPlan)
         {
             int world = Mundo.Qual;
-            const float w = LadoDoBeco, l = LadoDoBeco;
-            float inner = from.W * 0.5f + Thick, z0 = Mathf.Clamp(doorZ - l * 0.5f + from.Rnd(-3f, 3f), 2.2f, from.L - l - 2.2f);
-            z0 = Mathf.Clamp(z0, doorZ - l + 3.4f, doorZ - 3.4f);
+            const float w = LadoDoBeco, l = LadoDoBeco, real = LadoDoBeco * EscalaBeco;
+            // Conta em metros reais: a sala principal e esta têm escalas diferentes.
+            float inner = from.W * 0.5f * from.E + Thick, doorReal = doorPlan * from.E, z0 = Mathf.Clamp(doorReal - real * 0.5f + from.Rnd(-3f, 3f), 2.2f, from.L * from.E - real - 2.2f);
+            z0 = Mathf.Clamp(z0, doorReal - real + 3.4f, doorReal - 3.4f);
             string name = world switch { 1 => from.R.Next(2) == 0 ? "Tesouraria" : "Cela esquecida", 2 => from.R.Next(2) == 0 ? "Depósito lacrado" : "Beco sem saída", _ => from.R.Next(2) == 0 ? "Mina fechada" : "Toca de saqueador" };
-            var o = new Obra { Root = new GameObject(name).transform, X = side * (inner + w * 0.5f), Z = from.Z + z0, W = w, L = l, H = Mathf.Min(6f, from.H), R = from.R };
+            var o = new Obra { Root = new GameObject(name).transform, X = from.X + side * (inner + real * 0.5f), Z = from.Z + z0, W = w, L = l, H = Mathf.Min(6f, from.H), R = from.R };
+            o.Escala(EscalaBeco);
             o.Root.SetParent(from.Root.parent, false);
             Material wall = EscuraDe(world), floor = ChaoDe(world);
-            o.Box(0f, l * 0.5f, w + Thick, 1f, l + Thick * 2f, floor, -1f);
-            o.Box(side * (w * 0.5f + Thick * 0.5f), l * 0.5f, Thick, o.H, l + Thick * 2f, wall);
-            foreach (float z in new[] { -Thick * 0.5f, l + Thick * 0.5f }) o.Box(0f, z, w, o.H, Thick, wall);
-            o.Box(side * Thick * 0.5f, l * 0.5f, w + Thick, 0.8f, l + Thick * 2f, wall, o.H);
+            float thick = o.T;
+            o.Box(0f, l * 0.5f, w + thick, 1f, l + thick * 2f, floor, -1f);
+            o.Box(side * (w * 0.5f + thick * 0.5f), l * 0.5f, thick, o.H, l + thick * 2f, wall);
+            foreach (float z in new[] { -thick * 0.5f, l + thick * 0.5f }) o.Box(0f, z, w, o.H, thick, wall);
+            o.Box(side * thick * 0.5f, l * 0.5f, w + thick, 0.8f, l + thick * 2f, wall, o.H);
             // Soleira do vão, que fica entre os dois pisos.
-            o.Box(-side * (w * 0.5f + Thick * 0.5f), doorZ - z0, Thick, 0.96f, Gap, floor, -1f);
+            o.Box(-side * (w * 0.5f + thick * 0.5f), (doorReal - z0) / o.E, thick, 0.96f, o.G, floor, -1f);
             Color light = LuzDe(world), prize = Rotas.CorDoPremio[(int)PremioDoBeco];
             o.Lamp(o.At(-side * 2f, 4f, l * 0.5f), light, 42f, 16f);
             o.Lamp(o.At(side * 4.6f, 3.4f, l * 0.5f), prize, 34f, 11f);
@@ -156,11 +159,11 @@ namespace Fenda
                 if (o.R.Next(2) == 0) Crate(o, -side * 2.4f, l * 0.5f + k * 5.6f, 1.2f, world == 2 ? Metal : Wood);
             }
             Sala room = o.Finish(name, world == 2 ? "metal" : "pedra");
-            room.Lado = side; room.PortaZ = from.Z + doorZ; room.Premio = PremioDoBeco; room.Teto = wall;
-            Bau.Criar(o.Root, o.At(side * 5.4f, 0.25f, l * 0.5f), -side * 90f, PremioDoBeco, room, null);
+            room.Lado = side; room.PortaZ = from.Z + doorReal; room.Premio = PremioDoBeco; room.Teto = wall;
+            room.Junta(Bau.Criar(o.Root, o.At(side * 5.4f, 0.25f, l * 0.5f), -side * 90f, PremioDoBeco, room, null, o.E));
             // Moldura colorida do lado de fora: dá para ver de longe o que tem lá dentro.
-            foreach (int k in new[] { -1, 1 }) from.Neon(side * (from.W * 0.5f - 0.05f), GapHeight * 0.5f, doorZ + k * (Gap * 0.5f + 0.12f), new Vector3(0.12f, GapHeight, 0.16f), prize, 2.4f);
-            from.Neon(side * (from.W * 0.5f - 0.05f), GapHeight + 0.1f, doorZ, new Vector3(0.12f, 0.16f, Gap + 0.4f), prize, 2.4f);
+            foreach (int k in new[] { -1, 1 }) from.Neon(side * (from.W * 0.5f - 0.05f), GapHeight * 0.5f, doorPlan + k * (from.G * 0.5f + 0.1f), new Vector3(0.12f, GapHeight, 0.16f), prize, 2.4f);
+            from.Neon(side * (from.W * 0.5f - 0.05f), GapHeight + 0.1f, doorPlan, new Vector3(0.12f, 0.16f, from.G + 0.35f), prize, 2.4f);
             return room;
         }
 
@@ -168,10 +171,11 @@ namespace Fenda
 
         static Segredo Esconder(Obra o, int side, float doorZ)
         {
-            const float size = 4.6f, wide = 2.4f, tall = 2.9f;
-            float x = side * (o.W * 0.5f + Thick + size * 0.5f), high = 3.4f;
+            const float size = 4.6f, tall = 2.9f;
+            float wide = 2.4f / o.E;
+            float x = side * (o.W * 0.5f + o.T + size * 0.5f), high = 3.4f;
             Material dark = EscuraDe(Mundo.Qual);
-            o.Box(x - side * Thick * 0.5f, doorZ, size + Thick, 1f, size, o.Chao, -1f);
+            o.Box(x - side * o.T * 0.5f, doorZ, size + o.T, 1f, size, o.Chao, -1f);
             o.Box(x + side * (size * 0.5f + 0.3f), doorZ, 0.6f, high, size + 1.2f, dark);
             foreach (int k in new[] { -1, 1 }) o.Box(x, doorZ + k * (size * 0.5f + 0.3f), size, high, 0.6f, dark);
             o.Box(x, doorZ, size, 0.5f, size, dark, high);
@@ -179,16 +183,16 @@ namespace Fenda
             o.Lamp(o.At(x, 2.4f, doorZ), Violet, 26f, 7f);
             for (int i = 0; i < 6; i++) Kit.Ball(o.Root, o.At(x + o.Rnd(-1.8f, 1.8f), o.Rnd(0.1f, 0.3f), doorZ + (i % 2 == 0 ? 1.8f : -1.8f)), o.Rnd(0.15f, 0.4f), Mats.Glow(i % 2 == 0 ? Violet : prize, 2f));
             Gnomo(o.Root, o.At(x + side * 1.5f, 0f, doorZ + 1.5f), -side * 60f);
-            var hidden = new Segredo { Painel = o.At(side * o.W * 0.5f, tall * 0.5f, doorZ), Bau = o.At(x + side * 0.9f, 0f, doorZ), Premio = PremioDoSegredo };
+            var hidden = new Segredo { Painel = o.Real(o.At(side * o.W * 0.5f, tall * 0.5f, doorZ)), Bau = o.Real(o.At(x + side * 0.9f, 0f, doorZ)), Premio = PremioDoSegredo };
             // A tampa é a mesma parede, só que rachada e com luz vazando.
             var lid = new GameObject("Parede rachada").transform;
             lid.SetParent(o.Root.parent, false);
-            var mesh = new Malha();
-            Vector3 middle = o.At(side * (o.W * 0.5f + Thick * 0.5f + 0.02f), tall * 0.5f, doorZ);
-            mesh.Box(middle, new Vector3(Thick, tall, wide), o.Parede, false);
+            var mesh = new Malha { Estica = o.E, Desvio = o.M.Desvio };
+            Vector3 middle = o.At(side * (o.W * 0.5f + o.T * 0.5f + 0.02f), tall * 0.5f, doorZ);
+            mesh.Box(middle, new Vector3(o.T, tall, wide), o.Parede, false);
             mesh.Finish("Tampa", lid);
             var stop = new GameObject("Trava") { layer = Camadas.Porta }.AddComponent<BoxCollider>();
-            stop.transform.SetParent(lid, false); stop.center = middle; stop.size = new Vector3(Thick, tall, wide);
+            stop.transform.SetParent(lid, false); stop.center = middle; stop.size = new Vector3(o.T, tall, wide);
             Material crack = Mats.Glow(new Color(0.75f, 0.45f, 1f), 1.7f), black = Mats.Flat(new Color(0.03f, 0.02f, 0.04f));
             var from = new Vector2(o.Rnd(-0.4f, 0.4f), 0.15f);
             for (int i = 0; i < 9; i++)
@@ -203,10 +207,11 @@ namespace Fenda
                 if (i % 3 != 2) from = to;
             }
             Kit.NoShadow(lid);
-            hidden.Parede = new Bounds(middle, stop.size);
+            o.Esticar(lid);
+            hidden.Parede = new Bounds(o.Real(middle), Vector3.Scale(stop.size, new Vector3(o.E, 1f, o.E)));
             hidden.Peca = lid.gameObject.AddComponent<PainelSecreto>();
             hidden.Peca.Dono = hidden;
-            Bau.Criar(o.Root, hidden.Bau, -side * 90f, hidden.Premio, null, hidden);
+            Bau.Criar(o.Root, o.At(x + side * 0.9f, 0f, doorZ), -side * 90f, hidden.Premio, null, hidden, o.E);
             return hidden;
         }
 
@@ -224,15 +229,19 @@ namespace Fenda
         // ---------- bifurcação ----------
 
         /// <summary>Uma parede atravessada com dois vãos, um para cada lado.</summary>
-        static void DuasPortas(Obra o, float z, float reach, Material wall)
+        static void DuasPortas(Obra o, float z, float reach, Material wall, bool front)
         {
             const float high = 9f;
+            void Put(float x, float wide, float tall, float y)
+            {
+                if (front) o.Face(x, z, wide, tall, o.T, wall, y); else o.Box(x, z, wide, tall, o.T, wall, y);
+            }
+            float door = Afasta / o.E, a = door - o.G * 0.5f, b = door + o.G * 0.5f;
             foreach (int s in new[] { -1, 1 })
             {
-                float a = Afasta - Gap * 0.5f, b = Afasta + Gap * 0.5f;
-                o.Box(s * a * 0.5f, z, a, high, Thick, wall);
-                o.Box(s * (b + reach) * 0.5f, z, reach - b, high, Thick, wall);
-                o.Box(s * Afasta, z, Gap, high - GapHeight, Thick, wall, GapHeight);
+                Put(s * a * 0.5f, a, high, 0f);
+                Put(s * (b + reach) * 0.5f, reach - b, high, 0f);
+                Put(s * door, o.G, high - GapHeight, GapHeight);
             }
         }
 
@@ -253,10 +262,12 @@ namespace Fenda
         /// <summary>Encruzilhada: uma porta para entrar e duas para sair.</summary>
         public static Sala Bifurcacao(Transform parent, int world, float z, System.Random r)
         {
+            s_escala = EscalaSala;
             Obra o = Start(parent, "Bifurcação", z, HallLargura, 14f, 9f, r);
             o.Encaixa = false;
             Shell(o, ParedeDe(world), ChaoDe(world), false);
-            DuasPortas(o, o.L - Thick, HallLargura * 0.5f, ParedeDe(world));
+            s_escala = 1f;
+            DuasPortas(o, o.L - o.T, HallLargura * 0.5f, ParedeDe(world), false);
             Enfeite(o, world);
             // Seta no chão para quem está decidindo.
             foreach (int s in new[] { -1, 1 }) for (int i = 0; i < 3; i++) o.Box(s * (5f + i * 2.2f), 4.2f + i * 0.9f, 1.4f, 0.03f, 0.3f, Mats.Glow(LuzDe(world), 0.9f), 0f, -s * 22f, false);
@@ -266,11 +277,13 @@ namespace Fenda
         /// <summary>Onde os dois lados se encontram de novo.</summary>
         public static Sala Reencontro(Transform parent, int world, float z, System.Random r)
         {
+            s_escala = EscalaSala;
             Obra o = Start(parent, "Reencontro", z, HallLargura, 12f, 9f, r);
+            s_escala = 1f;
             o.Encaixa = false;
             o.Parede = ParedeDe(world); o.Chao = ChaoDe(world);
-            o.Box(0f, o.L * 0.5f, o.W + 2f, 1f, o.L, o.Chao, -1f);
-            DuasPortas(o, 0f, Afasta + 18f, o.Parede);
+            o.Box(0f, o.L * 0.5f, o.W + 2f / o.E, 1f, o.L, o.Chao, -1f);
+            DuasPortas(o, 0f, 36f, o.Parede, true);
             Enfeite(o, world);
             return o.Finish("Reencontro", world == 2 ? "metal" : "pedra");
         }
@@ -288,14 +301,13 @@ namespace Fenda
                     var wall = new GameObject("Limite") { layer = Camadas.Mundo }.AddComponent<BoxCollider>();
                     wall.transform.SetParent(o.Root, false); wall.center = o.At(s * (o.W * 0.5f + 0.6f), 6f, length * 0.5f); wall.size = new Vector3(1f, 14f, length + 1f);
                 }
-            Sala extra = o.Finish(room.Nome, room.Piso);
+            o.Finish(room.Nome, room.Piso);
             room.Comprimento += length;
-            var parts = new List<Renderer>(room.Partes); parts.AddRange(extra.Partes);
-            room.Partes = parts.ToArray();
+            room.Junta(o.Root);
         }
 
         /// <summary>Placa acesa em cima da porta: caveira, muitos olhos, arma ou cruz.</summary>
-        public static void Placa(Transform parent, int world, Sala room)
+        public static void Placa(Transform parent, int world, Sala room, Sala hall)
         {
             Color c = Rotas.Cor[(int)room.Rota];
             Transform t = Kit.Group(parent, "Placa " + Rotas.Nome[(int)room.Rota], new Vector3(room.X, 5.9f, room.Z0 - Thick * 1.5f - 0.12f));
@@ -319,6 +331,7 @@ namespace Fenda
             Light lamp = Kit.Group(t, "Luz", new Vector3(0f, -1.4f, -1.6f)).gameObject.AddComponent<Light>();
             lamp.color = c; lamp.intensity = 46f; lamp.range = 12f; lamp.shadows = LightShadows.None;
             Kit.NoShadow(t);
+            hall.Junta(t);
         }
     }
 
@@ -365,9 +378,10 @@ namespace Fenda
         float _open;
         bool _was;
 
-        public static void Criar(Transform parent, Vector3 at, float yaw, Premio prize, Sala room, Segredo secret)
+        public static Transform Criar(Transform parent, Vector3 at, float yaw, Premio prize, Sala room, Segredo secret, float stretch)
         {
             Transform t = Kit.Group(parent, "Bau", at, new Vector3(0f, yaw, 0f));
+            t.localScale = new Vector3(1f / stretch, 1f, 1f / stretch); // a sala estica, o baú não
             var chest = t.gameObject.AddComponent<Bau>();
             chest._room = room; chest._secret = secret; chest._color = Rotas.CorDoPremio[(int)prize];
             Material wood = Mats.Var("castelo_madeira", new Color(0.85f, 0.6f, 0.42f), 1f), band = Mats.Var("arma_metal", new Color(1f, 0.78f, 0.35f), 2f), glow = Mats.Glow(chest._color, 3f);
@@ -380,6 +394,7 @@ namespace Fenda
             Kit.Box(chest._lid, new Vector3(0f, -0.05f, 0.98f), new Vector3(0.3f, 0.34f, 0.1f), glow);
             chest._light = Kit.Group(t, "Luz", new Vector3(0f, 1.5f, 0.3f)).gameObject.AddComponent<Light>();
             chest._light.color = chest._color; chest._light.range = 6f; chest._light.shadows = LightShadows.None;
+            return t;
         }
 
         void Update()

@@ -7,7 +7,7 @@ namespace Fenda
     public enum Ataque : byte { Tiro, TiroFantasma, Golpe, GolpeForte, Onda, Investida, Fuzil, Trilho, Flecha, Carga, Armadilha, Torretas, Escopeta, Estocada, LancaVoa, LancaCrava, Faca, Chama, Dinamite, Duelo, Segunda, Pancada }
 
     /// <summary>O que pode ficar no chão por um tempo.</summary>
-    public enum Chao : byte { Fogo, Veneno, Cura, Flechas, Acido }
+    public enum Chao : byte { Fogo, Veneno, Cura, Flechas, Acido, Roxo, Choque }
 
     public struct Acerto : INetworkSerializable
     {
@@ -75,9 +75,9 @@ namespace Fenda
                 if (f.Desespero > 0f && by.Hp.Value < f.MaxHp * 0.4f) damage *= 1f + f.Desespero;
                 crit = canCrit && Random.value < f.Crit;
                 if (crit) damage *= f.CritMul;
-                if (f.Tem(Melhoria.Termico) && (target.Queimando || target.Envenenado || target.Sangrando)) damage *= 1.3f;
+                if (f.Tem(Melhoria.Termico) && (target.Queimando || target.Envenenado || target.Sangrando)) damage *= 1.2f;
                 if (f.Tem(Melhoria.Impressao) && target.Hp.Value > target.MaxHp - 0.5f) damage *= 2f;
-                if (f.Tem(Melhoria.BolaDeNeve)) damage *= 1f + 0.025f * Mathf.Min(24, by.Neve);
+                if (f.Tem(Melhoria.BolaDeNeve)) damage *= 1f + 0.02f * Mathf.Min(20, by.Neve);
                 if (Partida.Atual.Evento.Value == Evento.Vidro) damage *= 1.5f;
                 if (by.Classe == Classe.Soldado && target.Preso && Dupla(Melhoria.DuplaArmadilha)) { damage *= 2f; Testes.Conta("Pato sentado: dano dobrado"); }
             }

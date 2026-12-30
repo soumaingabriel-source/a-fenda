@@ -296,6 +296,24 @@ namespace Fenda
             }
         }
 
+        static float s_xp, s_xpFlash = -9f;
+        static int s_xpLevel;
+
+        /// <summary>A barra de XP do grupo, de ponta a ponta no pé da tela. Cheia, vem carta.</summary>
+        static void Nivel(Partida match, float w)
+        {
+            if (match == null || !match.Correndo) return;
+            float now = match.Xp.Value;
+            int level = match.NivelXp.Value;
+            if (level != s_xpLevel) { if (level > s_xpLevel) s_xpFlash = Time.time; s_xpLevel = level; s_xp = 0f; }
+            s_xp = Mathf.MoveTowards(s_xp, now, Time.deltaTime * 0.7f);
+            float flash = Mathf.Clamp01(1.4f - (Time.time - s_xpFlash)), y = Ui.H - 12f;
+            Color c = Color.Lerp(new Color(0.65f, 0.4f, 1f), Color.white, now >= 1f ? 0.5f + 0.5f * Mathf.Sin(Time.time * 9f) : flash);
+            Ui.Fill(new Rect(0f, y, w, 12f), new Color(0.02f, 0.015f, 0.04f, 0.75f));
+            Ui.Fill(new Rect(0f, y + 2f, w * s_xp, 8f), c);
+            Ui.Text(new Rect(36f, y - 21f, 400f, 20f), $"XP do grupo  ·  nível {level}", 15f, Ui.Dim, TextAnchor.MiddleLeft, false, true);
+        }
+
         static void Bottom(Jogador me)
         {
             float w = Ui.W, y = Ui.H - 104f;
@@ -317,6 +335,7 @@ namespace Fenda
                 Ui.Text(new Rect(58f, y - 34f, 260f, 26f), Dados.Caminho[(int)me.Classe, f.Path], 19f, Color.white, TextAnchor.MiddleLeft, true, true);
                 for (int i = 0; i < 4; i++) Ui.Fill(new Rect(260f + i * 26f, y - 26f, 20f, 9f), i < f.Level ? (f.Level == 4 ? Color.Lerp(me.Cor, Color.white, 0.5f + 0.5f * Mathf.Sin(Time.time * 6f + i)) : me.Cor) : new Color(0f, 0f, 0f, 0.55f), 3f);
             }
+            Nivel(Partida.Atual, w);
             // Habilidade e esquiva.
             Arma gun = me.Arma;
             if (gun == null) return;
@@ -468,8 +487,8 @@ namespace Fenda
                 Vector3 here = me.transform.position;
                 bool inside = room.Dentro(here, 2.4f) || room.Outra != null && room.Outra.Dentro(here, 2.4f);
                 if (inside && Jogador.Todos.Count > 1) Line("Esperando o resto do grupo entrar...", Ui.Dim, 22f);
-                else if (!inside && room.Outra != null && here.z > room.Z0 - 16f) { Caminho(room, here); Caminho(room.Outra, here); }
-                else if (!inside && Screen2(room.Outra != null ? new Vector3(0f, 2.4f, room.Z0 - 13f) : room.Porta + Vector3.up * 2.4f, out Vector2 at)) Ui.Text(new Rect(at.x - 100f, at.y - 20f, 200f, 40f), "▼", 40f, new Color(0.4f, 1f, 0.55f, 0.85f), TextAnchor.MiddleCenter, true, true);
+                else if (!inside && room.Outra != null && here.z > room.Z0 - 21f) { Caminho(room, here); Caminho(room.Outra, here); }
+                else if (!inside && Screen2(room.Outra != null ? new Vector3(0f, 2.4f, room.Z0 - 18f) : room.Porta + Vector3.up * 2.4f, out Vector2 at)) Ui.Text(new Rect(at.x - 100f, at.y - 20f, 200f, 40f), "▼", 40f, new Color(0.4f, 1f, 0.55f, 0.85f), TextAnchor.MiddleCenter, true, true);
                 int dead = match.BecoLivre;
                 if (dead >= 0)
                 {

@@ -96,7 +96,7 @@ namespace Fenda
             if (state != s_state)
             {
                 s_state = state;
-                Debug.Log($"[TESTE] {Time.unscaledTime:0} s  {state}  vida {me.Hp.Value:0}/{me.Ficha.MaxHp:0} {me.EstadoNet.Value}  {me.Classe} caminho {me.Ficha.Path} nível {me.Ficha.Level}  cacos {me.Cacos.Value} relíquias {me.Ficha.Reliquias} fundo {m.Fundo.Value} evento {m.Evento.Value} desafio {m.Desafio.Value}/{m.DesafioFim.Value}{(m.Maldita.Value ? " MALDITA" : "")}  erros {s_errors}");
+                Debug.Log($"[TESTE] {Time.unscaledTime:0} s  {state}  vida {me.Hp.Value:0}/{me.Ficha.MaxHp:0} {me.EstadoNet.Value}  {me.Classe} caminho {me.Ficha.Path} nível {me.Ficha.Level}  cacos {me.Cacos.Value} relíquias {me.Ficha.Reliquias} fundo {m.Fundo.Value} evento {m.Evento.Value} desafio {m.Desafio.Value}/{m.DesafioFim.Value}{(m.Maldita.Value ? " MALDITA" : "")}  erros {s_errors}, vejo: {Mundo.Vistas}");
                 if (m.Fase.Value is Fase.Lobby or Fase.Conversa or Fase.Roleta or Fase.Luta or Fase.Recompensa or Fase.Votacao or Fase.Loja or Fase.Fim) s_nextPhoto = Time.unscaledTime + (m.Fase.Value == Fase.Luta ? Mathf.Min(3.5f, Each) : 1.2f);
             }
             foreach (Jogador p in Jogador.Todos)
@@ -141,10 +141,10 @@ namespace Fenda
                         for (int i = 0; i < Cards; i++)
                         {
                             m.ServerDar(p, i == 0 ? Dados.CartaDoCaminho(path) : m.CartaParaTeste(p, i));
-                            if (i % 4 == 3) { System.Collections.Generic.List<Melhoria> relics = Dados.ReliquiasNovas(p.Ficha); if (relics.Count > 0) m.ServerDar(p, relics[0]); }
+                            if (i % 2 == 1) { System.Collections.Generic.List<Melhoria> relics = Dados.ReliquiasNovas(p.Ficha); if (relics.Count > 0) m.ServerDar(p, relics[0]); }
                         }
                     foreach (Jogador p in Jogador.Todos) p.ServerHeal(9999f);
-                    m.Bencaos.Value = (1 << Mathf.Min(6, Cards / 7)) - 1;
+                    m.Bencaos.Value = (1 << Mathf.Min(6, Cards / 4)) - 1;
                 }
                 if (Go != null && !s_gone && m.Fase.Value == Fase.Conversa) { s_gone = true; m.DebugIr(Go[0] - '0', Go[1] - '0'); }
             }

@@ -4,7 +4,7 @@ using UnityEngine.AI;
 
 namespace Fenda
 {
-    public enum Ato : byte { Golpe, Mira, Dispara, Pancada, PancadaFim, Espadada, EspadadaFim, Investida, Invocar, Cabeca, Urro, Rajada, Bomba, Bote, Latido, Laser, Pisao, PisaoFim, Misseis, PerdeBraco, Choque, Acende, Corrente, Giro, Arremesso, Rola, Pousa, Duelo, Ferrao, Pinca, Cuspe, Enterra, Emerge }
+    public enum Ato : byte { Golpe, Mira, Dispara, Pancada, PancadaFim, Espadada, EspadadaFim, Investida, Invocar, Cabeca, Urro, Rajada, Bomba, Bote, Latido, Laser, Pisao, PisaoFim, Misseis, PerdeBraco, Choque, Acende, Corrente, Giro, Arremesso, Rola, Pousa, Duelo, Ferrao, Pinca, Cuspe, Enterra, Emerge, Corte, Some, Surge, Salto, Queda, Gancho }
 
     /// <summary>A cabeça de um inimigo. Roda só no host.</summary>
     public abstract class Cerebro
@@ -17,6 +17,8 @@ namespace Fenda
 
         public virtual float Pressa => 1f;
         public virtual bool Furia => false;
+        /// <summary>Debaixo da terra, dentro da Fenda ou lá no alto: quase não toma dano.</summary>
+        public virtual bool Escondido => false;
 
         protected Cerebro(Inimigo e) => E = e;
 
@@ -217,103 +219,6 @@ namespace Fenda
         }
     }
 
-    sealed class Rei : Cerebro
-    {
-        bool _fury, _charging;
-        float _summon = 9f, _head = 3f, _chargeCd = 4f;
-        Vector3 _way;
-        readonly List<Jogador> _hit = new List<Jogador>();
-
-        public Rei(Inimigo e) : base(e) => Cooldown = 1.5f;
-        public override float Pressa => _fury ? 1.45f : 1f;
-        public override bool Furia => _fury;
-
-        public override void Ferido(float left)
-        {
-            if (_fury || left > 0.5f) return;
-            _fury = true;
-            E.AvisoRpc(Ato.Urro, T.position, default, 1.4f);
-            Pending = null;
-            _charging = false;
-            Stop();
-            Busy = 1.4f;
-            _head = 0.5f;
-        }
-
-        protected override void Think(float dt)
-        {
-            _summon -= dt; _head -= dt; _chargeCd -= dt;
-            float d = Distance, haste = _fury ? 0.7f : 1f;
-            if (Cooldown <= 0f)
-            {
-                if (_summon <= 0f && Partida.Atual.InimigosVivos < 6)
-                {
-                    _summon = _fury ? 15f : 18f;
-                    Prepare(Ato.Invocar, 1.1f, T.position, default, () =>
-                    {
-                        Cooldown = 1f;
-                        int count = 2 + Jogador.Todos.Count;
-                        for (int i = 0; i < count; i++) Partida.Atual.ServerNasce(Bicho.Esqueleto, T.position + Quaternion.Euler(0f, i * 360f / count, 0f) * Vector3.forward * 5f);
-                    });
-                    return;
-                }
-                if (_fury && _head <= 0f)
-                {
-                    _head = 6.5f;
-                    Vector3 at = Mundo.NoChao(Target.transform.position + Flat(Target.Velocidade) * 0.35f);
-                    Prepare(Ato.Cabeca, 1.35f, at, Vector3.one * 4.2f, () =>
-                    {
-                        Cooldown = 0.8f;
-                        Partida.Atual.FxRpc(FxKind.HeadBoom, at, default, 4.2f);
-                        Area(at, 4.2f, Dmg * 1.15f, 10f);
-                    });
-                    return;
-                }
-                if (_chargeCd <= 0f && d > 6f && Sees(Target))
-                {
-                    _chargeCd = _fury ? 5f : 8f;
-                    _way = ToTarget;
-                    float seconds = 0.85f * haste;
-                    T.rotation = Quaternion.LookRotation(_way);
-                    Prepare(Ato.Investida, seconds, T.position, _way, () =>
-                    {
-                        _charging = true;
-                        _hit.Clear();
-                        Busy = 0.8f;
-                        Pending = () => { _charging = false; Cooldown = 0.9f * haste; Busy = 0.3f; };
-                    });
-                    return;
-                }
-                if (d < 3.2f)
-                {
-                    float r = 4.6f, seconds = 0.9f * haste;
-                    Vector3 at = T.position + ToTarget * 2.2f;
-                    T.rotation = Quaternion.LookRotation(ToTarget);
-                    Prepare(Ato.Espadada, seconds, at, Vector3.one * r, () =>
-                    {
-                        Cooldown = 1.2f * haste;
-                        Busy = 0.45f;
-                        Partida.Atual.FxRpc(FxKind.Smash, at, default, r);
-                        Area(at, r, Dmg, 9f);
-                    });
-                    return;
-                }
-            }
-            if (d > 2f) Go(Target.transform.position, dt); else { Stop(); Face(ToTarget, 260f, dt); }
-        }
-
-        protected override void During(float dt)
-        {
-            if (!_charging) return;
-            if (E.Agent.isOnNavMesh) E.Agent.Move(_way * (_fury ? 25f : 20f) * dt);
-            foreach (Jogador p in Jogador.Todos.ToArray())
-            {
-                if (_hit.Contains(p) || Vector3.Distance(Flat(p.transform.position), Flat(T.position)) > 2.3f || p.transform.position.y - T.position.y > 2f) continue;
-                if (p.ServerHit(Dmg * 0.95f, T.position, E, true, _way * 13f + Vector3.up * 5f)) _hit.Add(p);
-            }
-        }
-    }
-
     sealed class Robo : Cerebro
     {
         int _shots;
@@ -417,130 +322,5 @@ namespace Fenda
         }
 
         public override void Interromper() { base.Interromper(); _leap = 0f; }
-    }
-
-    sealed class Guindaste : Cerebro
-    {
-        public const float BeamHeight = 0.95f, BeamLength = 34f;
-        bool _half;
-        float _missile = 4f, _dogs = 6f, _from, _to, _sweep, _sweepTotal;
-        int _last = -1;
-        readonly Dictionary<Jogador, float> _burned = new Dictionary<Jogador, float>();
-
-        public Guindaste(Inimigo e) : base(e) => Cooldown = 2f;
-        public override bool Furia => _half;
-        public override float Pressa => _half ? 1.5f : 1f;
-
-        public override void Ferido(float left)
-        {
-            if (_half || left > 0.5f) return;
-            _half = true;
-            _sweep = 0f;
-            Pending = null;
-            Stop();
-            Busy = 2f;
-            _missile = 0f;
-            E.AvisoRpc(Ato.PerdeBraco, T.position, default, 2f);
-        }
-
-        protected override void Think(float dt)
-        {
-            _missile -= dt;
-            _dogs -= dt;
-            if (Cooldown <= 0f)
-            {
-                if (_half && _dogs <= 0f && Partida.Atual.InimigosVivos < 5)
-                {
-                    _dogs = 20f;
-                    for (int i = 0; i < 1 + Jogador.Todos.Count; i++) Partida.Atual.ServerNasce(Bicho.Cao, T.position + Quaternion.Euler(0f, i * 70f, 0f) * Vector3.back * 8f);
-                }
-                if (Distance < 5.5f && _last != 0)
-                {
-                    _last = 0;
-                    float r = 8f;
-                    Prepare(Ato.Pisao, _half ? 0.9f : 1.15f, T.position, Vector3.one * r, () =>
-                    {
-                        Cooldown = _half ? 0.9f : 1.5f;
-                        Busy = 0.5f;
-                        Partida.Atual.FxRpc(FxKind.Smash, T.position, default, r);
-                        Area(T.position, r, Dmg * 1.2f, 12f, 1.1f);
-                    });
-                    return;
-                }
-                if (_missile <= 0f) { Missiles(); if (!_half) return; }
-                if (_last != 2) { _last = 2; Laser(); return; }
-                _last = -1;
-                Cooldown = 0.4f;
-            }
-            Face(ToTarget, 45f, dt);
-            if (Distance > 6f) { E.Agent.isStopped = false; if (E.Agent.isOnNavMesh) E.Agent.SetDestination(Target.transform.position); } else Stop();
-        }
-
-        void Missiles()
-        {
-            _missile = _half ? 5.5f : 8f;
-            const float seconds = 1.55f;
-            var spots = new List<Vector3>();
-            foreach (Jogador p in Jogador.Todos) if (p.Vivo) for (int i = 0; i < (_half ? 4 : 3); i++) spots.Add(Mundo.NoChao(p.transform.position + Flat(p.Velocidade) * i * 0.3f + Flat(Random.insideUnitSphere) * i * 2.6f));
-            for (int i = 0; i < 4; i++) spots.Add(Mundo.NoChao(T.position + Quaternion.Euler(0f, Random.value * 360f, 0f) * Vector3.forward * Random.Range(7f, 17f)));
-            Inimigo me = E;
-            float damage = Dmg;
-            for (int i = 0; i < spots.Count; i++)
-            {
-                Vector3 at = spots[i];
-                float late = i * 0.07f;
-                E.AvisoRpc(Ato.Misseis, at, Vector3.one * 2.9f, seconds + late);
-                Partida.Atual.Depois(seconds + late, () =>
-                {
-                    Partida.Atual.FxRpc(FxKind.Missile, at, default, 2.9f);
-                    foreach (Jogador p in Jogador.Todos.ToArray()) if (Vector3.Distance(p.transform.position, at) < 3.2f) p.ServerHit(damage, at, me, true, Flat(p.transform.position - at).normalized * 6f);
-                });
-            }
-            if (!_half) { Cooldown = 1.2f; Busy = 0.7f; }
-        }
-
-        void Laser()
-        {
-            float aim = Quaternion.LookRotation(ToTarget).eulerAngles.y, side = Random.value < 0.5f ? 1f : -1f;
-            _from = aim - 75f * side;
-            _to = aim + (_half ? 150f : 85f) * side;
-            _sweepTotal = _half ? 3.1f : 2.6f;
-            Stop();
-            E.AvisoRpc(Ato.Laser, new Vector3(_from, _to, _half ? 1f : 0f), default, _sweepTotal);
-            Busy = AimSeconds;
-            Pending = () =>
-            {
-                _burned.Clear();
-                _sweep = _sweepTotal;
-                Busy = _sweepTotal;
-                Pending = () => { _sweep = 0f; Cooldown = _half ? 0.8f : 1.4f; };
-            };
-        }
-
-        public const float AimSeconds = 1.1f;
-
-        protected override void During(float dt)
-        {
-            if (_sweep <= 0f) return;
-            _sweep -= dt;
-            float yaw = Mathf.Lerp(_from, _to, 1f - _sweep / _sweepTotal);
-            Beam(yaw);
-            if (_half) Beam(yaw + 180f);
-        }
-
-        void Beam(float yaw)
-        {
-            Vector3 from = T.position + Vector3.up * BeamHeight, way = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            float reach = Physics.Raycast(from + way * 2.5f, way, out RaycastHit wall, BeamLength, Camadas.Solido) ? wall.distance + 2.5f : BeamLength;
-            foreach (Jogador p in Jogador.Todos.ToArray())
-            {
-                if (!p.Vivo || _burned.TryGetValue(p, out float until) && Time.time < until) continue;
-                Vector3 to = p.transform.position - from;
-                float along = Vector3.Dot(Flat(to), way);
-                if (along < 0f || along > reach + 0.4f || (Flat(to) - way * along).magnitude > 0.75f) continue;
-                if (p.transform.position.y > from.y - 0.1f) continue; // pulou por cima
-                if (p.ServerHit(Dmg, from, E, true, way * 4f)) _burned[p] = Time.time + 0.9f;
-            }
-        }
     }
 }

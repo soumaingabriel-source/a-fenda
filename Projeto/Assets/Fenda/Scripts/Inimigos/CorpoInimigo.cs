@@ -100,7 +100,8 @@ namespace Fenda
         Transform _aim;
         float _aimUntil, _headFly = -1f, _headTime;
         Vector3 _headFrom, _headTo;
-        bool _twoHands;
+        bool _twoHands, _gone;
+        Renderer[] _all;
 
         public CorpoHumano(Inimigo e) : base(e)
         {
@@ -194,13 +195,29 @@ namespace Fenda
             _body.Walk(speed / _body.transform.localScale.y, true);
             Vector3 fore = _body.DirecaoDaMao, hand = _body.MaoDireita;
             Quaternion face = E.transform.rotation;
+            if (_gone)
+            {
+                // Dentro da Fenda: só um rastro roxo entrega por onde ele anda.
+                Vector3 foot = E.transform.position + Random.insideUnitSphere * 0.7f; foot.y = E.transform.position.y + 0.1f;
+                Fx.Glow(foot, Vector3.up * Random.Range(0.6f, 2.2f), new Color(0.65f, 0.25f, 1f), 0.34f, 0.5f);
+            }
             _weapon.SetPositionAndRotation(hand, E.Kind is Bicho.Besteiro or Bicho.Bandoleiro or Bicho.Xerife ? face : Quaternion.LookRotation((fore * 0.75f + Vector3.up * 0.5f).normalized, face * Vector3.right));
             if (_aim != null && Time.time > _aimUntil) { Object.Destroy(_aim.gameObject); _aim = null; }
             if (E.Kind != Bicho.Rei) return;
             Vector3 neck = _body.Cabeca != null ? _body.Cabeca.position : E.Topo;
             bool fury = E.Tem(Mal.Furia);
-            for (int i = 0; i < (fury ? 3 : 1); i++) Fx.Glow(neck + Random.insideUnitSphere * 0.12f, Vector3.up * Random.Range(1f, 2.6f), fury ? new Color(1f, 0.2f, 0.35f) : new Color(0.6f, 0.25f, 1f), fury ? 0.55f : 0.4f, 0.45f);
+            if (!_gone) for (int i = 0; i < (fury ? 3 : 1); i++) Fx.Glow(neck + Random.insideUnitSphere * 0.12f, Vector3.up * Random.Range(1f, 2.6f), fury ? new Color(1f, 0.2f, 0.35f) : new Color(0.6f, 0.25f, 1f), fury ? 0.55f : 0.4f, 0.45f);
             HeadStep(dt);
+        }
+
+        void Sumir(bool gone)
+        {
+            if (_gone == gone || Root == null) return;
+            _gone = gone;
+            _all ??= Root.GetComponentsInChildren<Renderer>(true);
+            foreach (Renderer r in _all) if (r != null) r.forceRenderingOff = gone;
+            foreach (Light l in Root.GetComponentsInChildren<Light>(true)) l.enabled = !gone;
+            foreach (Alvo zone in E.Zonas) if (zone != null) zone.GetComponent<Collider>().enabled = !gone;
         }
 
         void HeadStep(float dt)
@@ -300,9 +317,40 @@ namespace Fenda
                     break;
                 case Fenda.Ato.Investida:
                     _body.Play("Preparar");
-                    Fx.WarnLane(a, b, 3.4f, 18f, seconds);
+                    Fx.WarnLane(a, b, 3.4f, 20f, seconds);
                     Som(ProceduralAudio.WarnHeavy(), 0.8f, 60f, 1.3f);
                     Partida.Atual.Depois(seconds, () => { if (_body != null && E.Vivo) Som(ProceduralAudio.Dash(), 1f, 60f, 0.55f); });
+                    break;
+                case Fenda.Ato.Corte:
+                    _body.Play("Erguer");
+                    Fx.WarnLane(a, b, 2.6f, 26f, seconds);
+                    Som(ProceduralAudio.WarnHeavy(), 0.8f, 70f, 0.8f);
+                    Partida.Atual.Depois(seconds - 0.14f, () => { if (_body != null && E.Vivo) _body.Play("Golpe3", 1.4f); });
+                    // O corte corre pelo chão a partir da espada.
+                    for (int i = 0; i < 13; i++)
+                    {
+                        Vector3 spot = a + b * (1.5f + i * 2f);
+                        int step = i;
+                        Partida.Atual.Depois(seconds + i * 0.012f, () =>
+                        {
+                            Fx.Line(spot - b, spot + b + Vector3.up * 0.1f, new Color(0.75f, 0.35f, 1f, 1f), 0.5f, 0.3f);
+                            Fx.Line(spot, spot + Vector3.up * 2.2f - b * 0.6f, new Color(0.9f, 0.6f, 1f, 0.9f), 0.35f, 0.22f);
+                            if (step % 2 == 0) Fx.Chips(spot, Vector3.up, new Color(0.5f, 0.45f, 0.5f), 4, 0.14f, 1.5f);
+                        });
+                    }
+                    Partida.Atual.Depois(seconds, () => { Som(ProceduralAudio.Smash(), 0.8f, 70f, 1.2f); Fx.ShakeAt(a, 0.6f, 40f); });
+                    break;
+                case Fenda.Ato.Some:
+                    if (!_gone) _body.Play("Invocar");
+                    Fx.Ring(a + Vector3.up * 0.1f, 4f, 0.3f, new Color(0.7f, 0.3f, 1f, 1f), seconds, 0.18f);
+                    Som(ProceduralAudio.Roar(), 0.6f, 80f, 1.3f);
+                    Partida.Atual.Depois(seconds, () => { if (_body == null || !E.Vivo) return; Fx.Play(FxKind.Rift, E.Centro, Vector3.up, 2f); Sumir(true); });
+                    break;
+                case Fenda.Ato.Surge:
+                    Fx.Warn(a, b.x, seconds, new Color(0.7f, 0.2f, 1f));
+                    Fx.Play(FxKind.Rift, a + Vector3.up * 1.5f, Vector3.up, 2f);
+                    Som(ProceduralAudio.WarnHeavy(), 0.9f, 80f, 1.2f);
+                    Partida.Atual.Depois(seconds - 0.18f, () => { if (_body == null || !E.Vivo) return; Sumir(false); _body.Play("Golpe3", 1.4f); Som(ProceduralAudio.Swing(2), 1f, 60f, 0.6f); });
                     break;
                 case Fenda.Ato.Invocar:
                     _body.Play("Invocar");
@@ -615,6 +663,7 @@ namespace Fenda
         readonly Transform _beamA, _beamB;
         float _stomp = -1f, _stompTime, _laserFrom, _laserTo, _laserT = -1f, _laserTime, _raise;
         bool _double, _oneArm;
+        float _high, _highGoal, _highSpeed = 1f, _cast = -1f, _castTime = 1f, _squat;
 
         public CorpoGuindaste(Inimigo e) : base(e)
         {
@@ -695,9 +744,14 @@ namespace Fenda
             _legL.localRotation = Quaternion.Euler(walk, 0f, 0f);
             _legR.localRotation = Quaternion.Euler(-walk - lift * 58f, 0f, 0f);
             _hips.localPosition = Vector3.up * (3.3f + Mathf.Abs(Mathf.Sin(Phase * 0.9f)) * 0.12f * gait + lift * 0.25f + Mathf.Sin(Time.time * 1.3f) * 0.04f);
+            _high = Mathf.MoveTowards(_high, _highGoal, dt * _highSpeed);
+            _squat = Mathf.MoveTowards(_squat, 0f, dt * 1.6f);
+            _hips.localPosition += Vector3.up * (_high * _high * 46f - Mathf.Clamp01(_squat) * 1.1f);
+            if (_high > 0.02f) foreach (Transform leg in new[] { _legL, _legR }) { leg.localRotation = Quaternion.Euler(28f, 0f, 0f); if (_high < 0.95f) Fx.Glow(leg.position + Vector3.down * 3f, Vector3.down * 9f, new Color(1f, 0.6f, 0.2f), 1.1f, 0.35f); }
             _raise = Mathf.MoveTowards(_raise, 0f, dt * 0.7f);
             _armR.localRotation = Quaternion.Euler(-walk * 0.6f - Mathf.Clamp01(_raise) * 80f, 0f, 6f);
-            if (!_oneArm) _armL.localRotation = Quaternion.Euler(walk * 0.6f, 0f, -6f);
+            if (_cast >= 0f) { _cast += dt / _castTime; if (_cast > 1.5f) _cast = -1f; }
+            if (!_oneArm) _armL.localRotation = Quaternion.Slerp(_armL.localRotation, Quaternion.Euler(_cast < 0f ? walk * 0.6f : _cast < 0.9f ? 55f * _cast : -85f, 0f, -6f), dt * (_cast < 0f ? 7f : 16f));
             else
             {
                 Vector3 socket = _torso.TransformPoint(-2.2f, 2.1f, 0f);
@@ -750,6 +804,31 @@ namespace Fenda
                 case Fenda.Ato.Laser:
                     _laserFrom = a.x; _laserTo = a.y; _double = a.z > 0.5f; _laserTime = seconds; _laserT = 0f; _raise = 2f;
                     Som(ProceduralAudio.WarnHeavy(), 0.9f, 80f, 1.5f);
+                    break;
+                case Fenda.Ato.Salto:
+                    _squat = 1f + seconds; _laserT = _stomp = -1f;
+                    Fx.Ring(a + Vector3.up * 0.1f, 7f, 1f, new Color(1f, 0.6f, 0.2f, 1f), seconds, 0.15f);
+                    Som(ProceduralAudio.WarnHeavy(), 1f, 90f, 0.8f);
+                    Partida.Atual.Depois(seconds, () => { if (_hips == null || !E.Vivo) return; _squat = 0f; _highGoal = 1f; _highSpeed = 2.6f; Fx.Dust(a, Vector3.up, new Color(0.5f, 0.48f, 0.55f, 0.8f), 50, 3f, 6f); Fx.ShakeAt(a, 1f, 45f); Som(ProceduralAudio.Dash(), 1f, 90f, 0.45f); });
+                    break;
+                case Fenda.Ato.Queda:
+                    Fx.Warn(a, b.x, seconds);
+                    Som(ProceduralAudio.Whistle(), 1f, 90f, 0.6f);
+                    Partida.Atual.Depois(seconds - 0.24f, () => { if (_hips == null || !E.Vivo) return; _highGoal = 0f; _highSpeed = 4.2f; });
+                    Partida.Atual.Depois(seconds, () => { if (_hips == null || !E.Vivo) return; _squat = 0.8f; Fx.Dust(a, Vector3.up, new Color(0.5f, 0.48f, 0.55f, 0.9f), 60, 4f, 7f); Fx.ShakeAt(a, 1.4f, 50f); Som(ProceduralAudio.Scrap(), 1f, 90f, 0.5f); });
+                    break;
+                case Fenda.Ato.Gancho:
+                    _cast = 0f; _castTime = seconds;
+                    Fx.WarnLane(a, b, 2.8f, 28f, seconds);
+                    Som(ProceduralAudio.Chain(), 1f, 70f, 0.8f);
+                    Partida.Atual.Depois(seconds, () =>
+                    {
+                        if (_hook == null || !E.Vivo) return;
+                        Vector3 from = _hook.position, to = a + b * 28f + Vector3.up * 0.8f;
+                        Fx.Line(from, to, new Color(1f, 0.75f, 0.3f, 1f), 0.3f, 0.5f);
+                        for (int i = 0; i < 22; i++) Fx.Sparks(Vector3.Lerp(from, to, i / 22f), Vector3.up, Fx.Gold, 2, 0.6f);
+                        Som(ProceduralAudio.Clang(), 1f, 80f, 0.5f);
+                    });
                     break;
                 case Fenda.Ato.PerdeBraco: LoseArm(); break;
             }
